@@ -211,7 +211,9 @@ struct DiaperQuickCard: View {
             }
 
             Button {
-                touch()
+                // The editor can change anything this panel shows, so the panel closes rather than
+                // write stale values over the editor's later.
+                logged = nil
                 if let change = LocalStore.fetch(localID: entry.localID, in: context) { onDetails(change) }
             } label: {
                 HStack {

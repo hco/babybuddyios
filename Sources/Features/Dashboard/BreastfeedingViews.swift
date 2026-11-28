@@ -179,6 +179,8 @@ struct BreastfeedingHero: View {
             if !Task.isCancelled { withAnimation(.snappy) { notice = nil } }
         }
         .animation(.snappy(duration: 0.2), value: notice)
+        // A restart or a moved start makes the session the notice would undo to obsolete.
+        .onChange(of: session.start) { notice = nil }
     }
 
     private func readout(now: Date) -> some View {
