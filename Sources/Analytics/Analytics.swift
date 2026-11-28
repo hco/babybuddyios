@@ -136,7 +136,7 @@ extension Analytics {
     }
 
     /// Where a timer action originated.
-    enum TimerSource: String { case app, widget }
+    enum TimerSource: String { case app, widget, watch }
 
     /// A timer was started. `activity` is feeding/sleep/tummyTime/pumping, or "other" for an
     /// uncategorized custom timer.
@@ -162,6 +162,8 @@ extension Analytics {
         /// The editor opened from sick mode: the sick card's "Log temperature", or a medicine
         /// card's button for the next dose.
         case sickMode
+        /// The Apple Watch app, relayed through the iPhone.
+        case watch
     }
 
     /// A completed activity record was logged (created), of any kind — e.g. a diaper change,

@@ -1,0 +1,270 @@
+import XCTest
+@testable import BabyBuddy
+
+/// The watch's view of the world: the iPhone's snapshot with the watch's own unconfirmed actions
+/// applied on top, and the breastfeeding session that tracks sides.
+final class WatchStateTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+    private func snapshot(processed: [UUID] = [], feedings: [FeedingSummary] = [],
+                          changes: [ChangeSummary] = [], timers: [TimerSummary] = []) -> WatchSnapshot {
+        WatchSnapshot(generatedAt: t0, signedIn: true, lastServerSync: t0, selectedChildID: 1,
+                      children: [
+                          .init(id: 1, name: "Ada", feedings: feedings, changes: changes, timers: timers),
+                          .init(id: 2, name: "Ben", feedings: [], changes: [], timers: []),
+                      ],
+                      processedActionIDs: processed)
+    }
+
+    // MARK: Journal on top of the snapshot
+
+    func testNoSnapshotMeansNoChildren() {
+        let action = WatchAction(command: .logChange(recordID: UUID(), childID: 1, time: t0, wet: true, solid: false))
+        XCTAssertTrue(WatchState.children(snapshot: nil, journal: [action]).isEmpty)
+    }
+
+    func testPendingChangeShowsAsTheLastChange() {
+        let older = ChangeSummary(recordID: UUID(), time: t0, wet: true, solid: false)
+        let recordID = UUID()
+        let action = WatchAction(command: .logChange(recordID: recordID, childID: 1,
+                                                     time: t0.addingTimeInterval(600), wet: false, solid: true))
+        let child = WatchState.children(snapshot: snapshot(changes: [older]), journal: [action])[0]
+        XCTAssertEqual(child.lastChange?.recordID, recordID)
+        XCTAssertEqual(child.lastChange?.solid, true)
+        XCTAssertEqual(child.changes.count, 2)
+    }
+
+    func testProcessedActionsAreNotAppliedTwice() {
+        let recordID = UUID()
+        let action = WatchAction(command: .logChange(recordID: recordID, childID: 1, time: t0, wet: true, solid: false))
+        // The iPhone applied it and its snapshot already carries the record.
+        let applied = snapshot(processed: [action.id],
+                               changes: [ChangeSummary(recordID: recordID, time: t0, wet: true, solid: false)])
+        XCTAssertTrue(WatchState.pending([action], snapshot: applied).isEmpty)
+        XCTAssertEqual(WatchState.children(snapshot: applied, journal: [action])[0].changes.count, 1)
+    }
+
+    func testStartedFeedingRunsUntilFinished() {
+        let timerID = UUID(), recordID = UUID()
+        let start = WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0))
+        var child = WatchState.children(snapshot: snapshot(), journal: [start])[0]
+        XCTAssertEqual(child.feedingTimer?.id, timerID)
+
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(900),
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        let finish = WatchAction(command: .finishTimer(timerID: timerID, recordID: recordID, record: .feeding(feeding)))
+        child = WatchState.children(snapshot: snapshot(), journal: [start, finish])[0]
+        XCTAssertNil(child.feedingTimer)
+        XCTAssertEqual(child.lastFeeding?.recordID, recordID)
+        XCTAssertEqual(child.lastFeeding?.feedingMethod, .leftBreast)
+    }
+
+    func testMovedStartAppliesToTheRunningTimer() {
+        let timerID = UUID()
+        let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: t0)
+        let later = t0.addingTimeInterval(30)
+        let move = WatchAction(command: .setTimerStart(timerID: timerID, start: later))
+        let child = WatchState.children(snapshot: snapshot(timers: [timer]), journal: [move])[0]
+        XCTAssertEqual(child.feedingTimer?.start, later)
+    }
+
+    func testDiscardRemovesATimerFromThePhone() {
+        let timerID = UUID()
+        let timer = TimerSummary(id: timerID, childID: 1, activity: .sleep, name: "Sleep", start: t0)
+        let discard = WatchAction(command: .discardTimer(timerID: timerID))
+        XCTAssertTrue(WatchState.children(snapshot: snapshot(timers: [timer]), journal: [discard])[0].timers.isEmpty)
+    }
+
+    func testUndoFallsBackToThePreviousChange() {
+        let previous = ChangeSummary(recordID: UUID(), time: t0, wet: true, solid: false)
+        let undone = ChangeSummary(recordID: UUID(), time: t0.addingTimeInterval(60), wet: false, solid: true)
+        let undo = WatchAction(command: .deleteRecord(recordID: undone.recordID))
+        let child = WatchState.children(snapshot: snapshot(changes: [undone, previous]), journal: [undo])[0]
+        XCTAssertEqual(child.lastChange, previous)
+    }
+
+    func testAnActionForAnUnknownChildIsIgnored() {
+        let action = WatchAction(command: .logChange(recordID: UUID(), childID: 99, time: t0, wet: true, solid: false))
+        let children = WatchState.children(snapshot: snapshot(), journal: [action])
+        XCTAssertTrue(children.allSatisfy { $0.changes.isEmpty })
+    }
+
+    // MARK: Which child, which side
+
+    func testSelectedChildPrefersTheWatchThenThePhone() {
+        let children = WatchState.children(snapshot: snapshot(), journal: [])
+        XCTAssertEqual(WatchState.selectedChild(in: children, watchChoice: 2, phoneChoice: 1)?.id, 2)
+        XCTAssertEqual(WatchState.selectedChild(in: children, watchChoice: nil, phoneChoice: 2)?.id, 2)
+        XCTAssertEqual(WatchState.selectedChild(in: children, watchChoice: 42, phoneChoice: nil)?.id, 1)
+    }
+
+    func testLastSideUsesWhatTheWatchRememberedForThatFeeding() {
+        let both = FeedingSummary(recordID: UUID(), start: t0, end: t0, method: "both breasts", type: "breast milk")
+        XCTAssertNil(WatchState.lastSide(of: both, remembered: nil))
+        XCTAssertEqual(WatchState.lastSide(of: both, remembered: RememberedSide(recordID: both.recordID, side: .right)), .right)
+        // A memory of another feeding doesn't apply.
+        let right = FeedingSummary(recordID: UUID(), start: t0, end: t0, method: "right breast", type: "breast milk")
+        XCTAssertEqual(WatchState.lastSide(of: right, remembered: RememberedSide(recordID: both.recordID, side: .left)), .right)
+    }
+
+    // MARK: Breastfeeding session
+
+    func testOneSideIsThatSide() {
+        let session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        XCTAssertEqual(session.method(until: t0.addingTimeInterval(600)), .leftBreast)
+        XCTAssertFalse(session.hasSwitched)
+    }
+
+    func testSwitchingSidesMakesBothAndSplitsTheTime() {
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        session.switchSide(at: t0.addingTimeInterval(8 * 60))
+        let end = t0.addingTimeInterval(14 * 60)
+        XCTAssertEqual(session.currentSide, .right)
+        XCTAssertEqual(session.method(until: end), .bothBreasts)
+        XCTAssertEqual(session.minutes(until: end), [.left: 8, .right: 6])
+        XCTAssertEqual(session.side(at: end), .right)
+        XCTAssertEqual(session.side(at: t0.addingTimeInterval(60)), .left)
+    }
+
+    func testEndingBeforeTheSwitchCountsOnlyTheFirstSide() {
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        session.switchSide(at: t0.addingTimeInterval(10 * 60))
+        XCTAssertEqual(session.method(until: t0.addingTimeInterval(9 * 60)), .leftBreast)
+    }
+
+    func testRestartKeepsTheSideAndStartsOver() {
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        session.switchSide(at: t0.addingTimeInterval(10))
+        let latched = t0.addingTimeInterval(30)
+        session.restart(at: latched)
+        XCTAssertEqual(session.start, latched)
+        XCTAssertEqual(session.currentSide, .right)
+        XCTAssertFalse(session.hasSwitched)
+    }
+
+    func testMovingTheStartPastASwitchPullsTheSwitchAlong() {
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        session.switchSide(at: t0.addingTimeInterval(60))
+        session.moveStart(to: t0.addingTimeInterval(120))
+        let end = t0.addingTimeInterval(300)
+        XCTAssertEqual(session.durations(until: end)[.left], 0)
+        XCTAssertEqual(session.durations(until: end)[.right], 180)
+        XCTAssertEqual(session.method(until: end), .rightBreast)
+    }
+
+    // MARK: Corrections from elsewhere
+
+    func testSessionFollowsAStartCorrectedOnThePhone() {
+        let timerID = UUID()
+        var session = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        session.switchSide(at: t0.addingTimeInterval(300))
+        let corrected = t0.addingTimeInterval(-120)
+        let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: corrected)
+
+        let result = WatchState.reconcile([timerID: session], with: [timerID: timer])
+        XCTAssertEqual(result[timerID]?.start, corrected)
+        XCTAssertEqual(result[timerID]?.durations(until: t0.addingTimeInterval(600))[.left], 420)
+    }
+
+    func testSessionIgnoresTheServersRoundingAndDropsEndedTimers() {
+        let running = UUID(), ended = UUID()
+        let start = t0.addingTimeInterval(0.4)
+        let sessions = [running: BreastfeedingSession(timerID: running, side: .right, start: start),
+                        ended: BreastfeedingSession(timerID: ended, side: .left, start: t0)]
+        let timer = TimerSummary(id: running, childID: 1, activity: .feeding, name: "Feeding", start: t0)
+
+        let result = WatchState.reconcile(sessions, with: [running: timer])
+        XCTAssertEqual(result.keys.sorted { $0.uuidString < $1.uuidString }, [running])
+        XCTAssertEqual(result[running]?.start, start)
+    }
+
+    func testActionsBelongOnlyToTheServerTheyWereMadeFor() {
+        let action = WatchAction(command: .discardTimer(timerID: UUID()), server: "https://a.example")
+        XCTAssertTrue(action.belongs(toServer: "https://a.example"))
+        XCTAssertFalse(action.belongs(toServer: "https://b.example"))
+        XCTAssertFalse(action.belongs(toServer: nil))
+        XCTAssertTrue(WatchAction(command: .discardTimer(timerID: UUID())).belongs(toServer: nil))
+    }
+
+    // MARK: Sent to the server directly
+
+    func testServerRefPrefersWhatTheWatchSentAndForgetsDeletions() throws {
+        let timerID = UUID(), changeID = UUID()
+        let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: t0, serverID: 40)
+        let snap = snapshot(changes: [ChangeSummary(recordID: changeID, time: t0, wet: true, solid: false, serverID: 9)],
+                            timers: [timer])
+        XCTAssertEqual(WatchState.serverRef(for: timerID, snapshot: snap, direct: [:])?.id, 40)
+        XCTAssertEqual(WatchState.serverRef(for: changeID, snapshot: snap, direct: [:])?.path, WatchAPI.changes)
+
+        let mine = UUID()
+        let payload = try JSONSerialization.data(withJSONObject: ["id": 77, "child": 1])
+        let sent = WatchDirectResult(records: [mine: .init(path: WatchAPI.changes, payload: payload)], complete: true)
+        XCTAssertEqual(WatchState.serverRef(for: mine, snapshot: snap, direct: [UUID(): sent])?.id, 77)
+
+        let gone = WatchDirectResult(deleted: [timerID], complete: true)
+        XCTAssertNil(WatchState.serverRef(for: timerID, snapshot: snap, direct: [UUID(): gone]))
+        XCTAssertNil(WatchState.serverRef(for: UUID(), snapshot: snap, direct: [:]))
+    }
+
+    func testOnlyFullyDeliveredActionsStopWaiting() {
+        let a = WatchAction(command: .discardTimer(timerID: UUID()))
+        let b = WatchAction(command: .discardTimer(timerID: UUID()))
+        let c = WatchAction(command: .discardTimer(timerID: UUID()))
+        let direct = [a.id: WatchDirectResult(complete: true), b.id: WatchDirectResult(complete: false)]
+        XCTAssertEqual(WatchState.undelivered([a, b, c], direct: direct).map(\.id), [b.id, c.id])
+    }
+
+    func testCredentialsAndResultsSurviveTheTrip() throws {
+        let credentials = WatchCredentials(server: "https://a.example", baseURL: URL(string: "https://a.example")!,
+                                           token: "t", headers: [.init(name: "X-Gate", value: "v")])
+        let data = try WatchCoding.encoder.encode(credentials)
+        XCTAssertEqual(try WatchCoding.decoder.decode(WatchCredentials.self, from: data), credentials)
+
+        let result = WatchDirectResult(records: [UUID(): .init(path: WatchAPI.timers, payload: Data("{\"id\":3}".utf8))],
+                                       deleted: [UUID()], complete: false)
+        let encoded = try WatchCoding.encoder.encode([UUID(): result])
+        XCTAssertEqual(try WatchCoding.decoder.decode([UUID: WatchDirectResult].self, from: encoded).values.first, result)
+        XCTAssertEqual(result.records.values.first?.serverID, 3)
+    }
+
+    func testRequestBodiesMatchWhatTheAppSends() {
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(60),
+                                   type: "breast milk", method: "left breast", notes: "")
+        let (path, body) = WatchAPI.record(.feeding(feeding))
+        XCTAssertEqual(path, "feedings")
+        XCTAssertEqual(body["start"] as? String, APIDate.isoDateTime.string(from: t0))
+        XCTAssertNil(body["notes"], "empty notes are left out")
+        XCTAssertEqual(WatchAPI.timer(childID: 1, activity: .tummyTime, start: t0)["name"] as? String,
+                       TimerActivity.tummyTime.timerName)
+        XCTAssertEqual(EntityKind.tummyTime.path, WatchAPI.tummyTimes)
+        XCTAssertEqual(EntityKind.change.path, WatchAPI.changes)
+        XCTAssertEqual(EntityKind.timer.path, WatchAPI.timers)
+        XCTAssertEqual(EntityKind.sleep.path, WatchAPI.sleep)
+    }
+
+    // MARK: Wire format
+
+    func testActionsSurviveTheTrip() throws {
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(60),
+                                   type: "breast milk", method: "both breasts", notes: "Left 1 min, Right 0 min")
+        let actions = [
+            WatchAction(command: .logChange(recordID: UUID(), childID: 1, time: t0, wet: true, solid: true)),
+            WatchAction(command: .startTimer(timerID: UUID(), childID: 1, activity: .feeding, start: t0)),
+            WatchAction(command: .setTimerStart(timerID: UUID(), start: t0)),
+            WatchAction(command: .finishTimer(timerID: UUID(), recordID: UUID(), record: .feeding(feeding))),
+            WatchAction(command: .finishTimer(timerID: UUID(), recordID: UUID(), record: .sleep(childID: 1, start: t0, end: t0))),
+            WatchAction(command: .discardTimer(timerID: UUID())),
+            WatchAction(command: .deleteRecord(recordID: UUID()), server: "https://a.example"),
+        ]
+        let data = try WatchCoding.encoder.encode(actions)
+        XCTAssertEqual(try WatchCoding.decoder.decode([WatchAction].self, from: data), actions)
+    }
+
+    func testSnapshotContentIgnoresWhenItWasBuilt() {
+        var later = snapshot()
+        later.generatedAt = t0.addingTimeInterval(60)
+        XCTAssertTrue(snapshot().sameContent(as: later))
+        later.signedIn = false
+        XCTAssertFalse(snapshot().sameContent(as: later))
+    }
+}

@@ -26,12 +26,15 @@ struct LocalRepository {
     /// so the distinction can't be recovered downstream — it has to be threaded in from here. It
     /// defaults to ``Analytics/ActivitySource/editor``, the sheet-and-save path every other caller
     /// is a variation on.
+    ///
+    /// `localID` is minted here unless the caller already has one: the Apple Watch names the
+    /// records it asks for, so a repeated delivery finds the record instead of creating another.
     @discardableResult
     func create(kind: EntityKind, payload: [String: Any], timerActivity: EntityKind? = nil,
-                source: Analytics.ActivitySource = .editor) -> LocalEntity? {
+                source: Analytics.ActivitySource = .editor, localID: UUID = UUID()) -> LocalEntity? {
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         let entity = LocalEntity(
-            kind: kind, serverID: nil, childID: kind.childID(from: payload),
+            localID: localID, kind: kind, serverID: nil, childID: kind.childID(from: payload),
             timestamp: kind.timestamp(from: payload), payload: data, syncState: .pendingCreate,
             timerActivityRaw: timerActivity?.rawValue)
         context.insert(entity)
@@ -42,7 +45,9 @@ struct LocalRepository {
         // through this method). Timer start/stop are tracked separately at their call sites.
         if kind != .timer && kind != .child {
             Analytics.activityLogged(kind: kind.rawValue, source: source)
-            Self.didLogActivity?(entity)
+            // Logged on the watch, maybe by someone else: no Undo toast here, and it isn't use of
+            // this app for the support nudge.
+            if source != .watch { Self.didLogActivity?(entity) }
         }
         return entity
     }
@@ -155,9 +160,10 @@ struct LocalRepository {
     /// another device got there first and the create is parked as a likely duplicate
     /// (``QueueDisposition/blockedStaleTimer``).
     @discardableResult
-    func convertTimer(_ timer: LocalEntity, to kind: EntityKind, payload: [String: Any]) -> LocalEntity? {
+    func convertTimer(_ timer: LocalEntity, to kind: EntityKind, payload: [String: Any],
+                      source: Analytics.ActivitySource = .timerStop, localID: UUID = UUID()) -> LocalEntity? {
         stopTimer(timer)
-        let activity = create(kind: kind, payload: payload, source: .timerStop)
+        let activity = create(kind: kind, payload: payload, source: source, localID: localID)
         if let activity {
             if timer.stoppedTimerWasGone == true {
                 pendingMutation(for: activity.localID)?

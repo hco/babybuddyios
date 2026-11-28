@@ -100,6 +100,7 @@ final class AnalyticsSignalTests: XCTestCase {
         XCTAssertEqual(Analytics.ActivitySource.timerStop.rawValue, "timerStop")
         XCTAssertEqual(Analytics.ActivitySource.intent.rawValue, "intent")
         XCTAssertEqual(Analytics.ActivitySource.sickMode.rawValue, "sickMode")
+        XCTAssertEqual(Analytics.ActivitySource.watch.rawValue, "watch")
     }
 
     /// The period must arrive as the plain day count the segmented control offers, not a localized

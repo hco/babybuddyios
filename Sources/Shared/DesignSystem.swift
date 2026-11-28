@@ -18,7 +18,7 @@ enum BBColor {
     static let success = Color.adaptive(light: "239556", dark: "3AD27E") // synced / running
     static let stop    = Color.adaptive(light: "FFBE42", dark: "E0A52F") // timer stop
     static let restart = Color.adaptive(light: "FF8F00", dark: "E3A55C") // timer restart
-    static let danger  = Color.adaptive(light: "A72431", dark: "E0727D") // delete
+    static let danger  = Color.adaptive(ActivityPalette.danger) // delete
     static let info    = Color.adaptive(light: "44C4DD", dark: "5FC6DA")
     static let warning = stop
     /// Green and amber text/icon accents for tinted contexts (an "OK now" pill, a hint's glyph).
@@ -38,12 +38,13 @@ enum BBColor {
     ]
 
     // MARK: Activity color coding (glyph/accent per record type)
-    static let feeding = Color.adaptive(light: "239556", dark: "6CC191")
-    static let sleep   = Color.adaptive(light: "4A5DB0", dark: "9AA8E0")
-    static let tummy   = Color.adaptive(light: "FF8F00", dark: "E3A55C")
-    static let pumping = Color.adaptive(light: "44C4DD", dark: "5FC6DA")
-    static let change  = Color.adaptive(light: "8A6D3B", dark: "C9AF83") // diaper — warm tan
-    static let note    = Color.adaptive(light: "6C757D", dark: "9AA0A6")
+    // The hex values live in `ActivityPalette`, which the Apple Watch shares.
+    static let feeding = Color.adaptive(ActivityPalette.feeding)
+    static let sleep   = Color.adaptive(ActivityPalette.sleep)
+    static let tummy   = Color.adaptive(ActivityPalette.tummy)
+    static let pumping = Color.adaptive(ActivityPalette.pumping)
+    static let change  = Color.adaptive(ActivityPalette.change) // diaper — warm tan
+    static let note    = Color.adaptive(ActivityPalette.note)
 
     // MARK: Timeline & inline tag chips
     static let railLine = Color.adaptive(light: "DDE2E7", dark: "23272E") // timeline spine
@@ -113,6 +114,10 @@ extension Color {
         Color(uiColor: UIColor { trait in
             UIColor(hex: trait.userInterfaceStyle == .dark ? dark : light)
         })
+    }
+
+    static func adaptive(_ pair: ActivityPalette.Pair) -> Color {
+        adaptive(light: pair.light, dark: pair.dark)
     }
 }
 

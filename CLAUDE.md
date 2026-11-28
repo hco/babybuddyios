@@ -97,6 +97,23 @@ release notes can be written from the milestone:
   `build-and-test`, the one check the ruleset requires. `node --test scripts/*.test.mjs`
   runs the tests for `asc.mjs` and `quackback.mjs`; both need nothing installed.
 
+## Apple Watch
+
+- `Watch/App` is the watch app, `Watch/Complications` its watch face complications, and
+  `Watch/Shared` what both compile. `Sources/WatchBridge` is the vocabulary the watch and the
+  iPhone share; it compiles into the iOS app too, so it stays Foundation-only.
+- Every tap becomes a `WatchAction` in a journal saved on the watch. The watch sends it to the
+  server itself when it can (`WatchServerClient`, with `WatchCredentials` the iPhone handed over),
+  oldest first and stopping at the first failure. Every action then goes to the iPhone twice (a
+  queued `transferUserInfo` and, when reachable, a message): one the server has carries its
+  `WatchDirectResult` and is only recorded, any other `Sources/App/Watch` queues through
+  `LocalRepository`. IDs are minted on the watch, so a repeat does nothing. The iPhone answers with
+  a `WatchSnapshot` in the application context.
+- Breastfeeding sides live only on the watch (`BreastfeedingSession`). Baby Buddy stores one method;
+  a feeding that switched sides is logged as both breasts, with the minutes per side in its notes.
+- The watch app is embedded in the iOS app, so the `BabyBuddy` scheme builds it and CI compiles it.
+  No CI lane runs it: verify it on a paired watch simulator or a watch.
+
 ## UI tests
 
 - **Every user-visible change adds or updates a UI test** in `UITests/`, or its PR says why not
