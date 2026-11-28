@@ -98,7 +98,7 @@ struct RunningTimerCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 16))
+            .background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: WatchTheme.tileRadius))
         }
         .buttonStyle(PressableStyle())
     }

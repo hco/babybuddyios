@@ -32,7 +32,7 @@ struct ActionTile: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 16))
+            .background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: WatchTheme.tileRadius))
         }
         .buttonStyle(PressableStyle())
     }
@@ -55,7 +55,7 @@ struct BigButton: View {
             .font(.headline)
             .foregroundStyle(prominent ? Color.black : tint)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(prominent ? tint : tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 14))
+            .background(prominent ? tint : tint.opacity(0.22), in: RoundedRectangle(cornerRadius: WatchTheme.buttonRadius))
         }
         .buttonStyle(PressableStyle())
     }

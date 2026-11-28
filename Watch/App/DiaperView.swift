@@ -87,7 +87,7 @@ private struct DiaperButton: View {
             }
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 16))
+            .background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: WatchTheme.tileRadius))
         }
         .buttonStyle(PressableStyle())
     }

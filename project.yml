@@ -127,6 +127,7 @@ targets:
       - path: Sources/Networking
       - path: Sources/Auth/KeychainStore.swift
       - path: Sources/Shared
+      - path: Sources/DesignTokens
       - path: Sources/Resources/Forecast.xcstrings
         buildPhase: resources
       - path: Sources/Analytics
@@ -166,6 +167,7 @@ targets:
       - path: Watch/App
       - path: Watch/Shared
       - path: Sources/WatchBridge
+      - path: Sources/DesignTokens
     dependencies:
       - target: BabyBuddyWatchComplications
     settings:
@@ -199,6 +201,7 @@ targets:
       - path: Watch/Complications
       - path: Watch/Shared
       - path: Sources/WatchBridge
+      - path: Sources/DesignTokens
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kurtisguy.BabyBuddy.watchkitapp.complications

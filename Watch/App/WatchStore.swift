@@ -82,7 +82,11 @@ final class WatchStore {
     @discardableResult
     func startFeeding(side: BreastSide, at start: Date = .now) -> UUID? {
         guard let child else { return nil }
-        if let running = child.feedingTimer { return running.id }
+        if let running = child.feedingTimer {
+            // Started elsewhere while the side picker was open: keep the side that was tapped.
+            if state.sessions[running.id] == nil { setSide(side, for: running) }
+            return running.id
+        }
         let timerID = UUID()
         state.sessions[timerID] = BreastfeedingSession(timerID: timerID, side: side, start: start)
         enqueue(.startTimer(timerID: timerID, childID: child.id, activity: .feeding, start: start))

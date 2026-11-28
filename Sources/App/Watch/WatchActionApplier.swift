@@ -62,7 +62,9 @@ struct WatchActionApplier {
             guard LocalStore.fetch(localID: recordID, in: context) == nil else { return false }
             let (path, payload) = WatchAPI.record(record)
             let kind = EntityKind.allCases.first { $0.path == path } ?? .feeding
-            if let timer = LocalStore.fetch(localID: timerID, in: context), timer.kind == .timer {
+            // A running timer already deleted here is gone, just not synced yet.
+            if let timer = LocalStore.fetch(localID: timerID, in: context), timer.kind == .timer,
+               timer.syncState != .pendingDelete || timer.stoppedAt != nil {
                 let activity = TimerActivity(timer: timer)?.rawValue ?? "other"
                 let logged = repo.convertTimer(timer, to: kind, payload: payload,
                                                source: .watch, localID: recordID)

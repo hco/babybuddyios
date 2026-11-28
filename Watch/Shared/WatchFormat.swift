@@ -1,17 +1,22 @@
 import SwiftUI
 
 /// Colours and wording shared by the watch app and its complications. The activity colours are
-/// the iPhone app's dark-mode ones, so a feeding is the same green on both.
+/// the iPhone app's dark-mode ones from `ActivityPalette`, so a feeding is the same green on both;
+/// the watch is always dark. Only the two breast sides are the watch's own.
 enum WatchTheme {
-    static let feeding = Color(red: 0x6C / 255, green: 0xC1 / 255, blue: 0x91 / 255)
-    static let change = Color(red: 0xC9 / 255, green: 0xAF / 255, blue: 0x83 / 255)
-    static let sleep = Color(red: 0x9A / 255, green: 0xA8 / 255, blue: 0xE0 / 255)
-    static let tummy = Color(red: 0xE3 / 255, green: 0xA5 / 255, blue: 0x5C / 255)
-    static let pumping = Color(red: 0x5F / 255, green: 0xC6 / 255, blue: 0xDA / 255)
-    static let brand = Color(red: 0x37 / 255, green: 0xAB / 255, blue: 0xE9 / 255)
-    static let left = Color(red: 0xE8 / 255, green: 0x9A / 255, blue: 0xC7 / 255)
-    static let right = Color(red: 0x8F / 255, green: 0xB8 / 255, blue: 0xF0 / 255)
-    static let danger = Color(red: 0xE0 / 255, green: 0x72 / 255, blue: 0x7D / 255)
+    static let feeding = Color(watchHex: ActivityPalette.feeding.dark)
+    static let change = Color(watchHex: ActivityPalette.change.dark)
+    static let sleep = Color(watchHex: ActivityPalette.sleep.dark)
+    static let tummy = Color(watchHex: ActivityPalette.tummy.dark)
+    static let pumping = Color(watchHex: ActivityPalette.pumping.dark)
+    static let brand = Color(watchHex: ActivityPalette.brand.dark)
+    static let danger = Color(watchHex: ActivityPalette.danger.dark)
+    static let left = Color(watchHex: "E89AC7")
+    static let right = Color(watchHex: "8FB8F0")
+
+    /// Corner radii, the iPhone's `BBRadius.tile` and `BBRadius.control`.
+    static let tileRadius: CGFloat = 16
+    static let buttonRadius: CGFloat = 13
 
     static func color(for side: BreastSide) -> Color { side == .left ? left : right }
 
@@ -108,5 +113,15 @@ enum WatchFormat {
         let first = session.side(at: session.start)
         let second = first.other
         return String(localized: "\(sideName(first)) \(minutes[first] ?? 0) min, \(sideName(second)) \(minutes[second] ?? 0) min")
+    }
+}
+
+extension Color {
+    /// A colour from `RRGGBB`.
+    init(watchHex hex: String) {
+        let value = UInt64(hex, radix: 16) ?? 0
+        self.init(red: Double((value >> 16) & 0xFF) / 255,
+                  green: Double((value >> 8) & 0xFF) / 255,
+                  blue: Double(value & 0xFF) / 255)
     }
 }

@@ -88,6 +88,15 @@ struct BabyBuddyApp: App {
             NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { watch.schedulePush() }
             }
+        } else {
+            // iOS 17 has no save notification. An entry logged here reaches the watch at once; a
+            // timer started or stopped here waits for the next sync or for the app to go to the
+            // background.
+            let previous = LocalRepository.didLogActivity
+            LocalRepository.didLogActivity = { entity in
+                previous?(entity)
+                watch.schedulePush()
+            }
         }
     }
 

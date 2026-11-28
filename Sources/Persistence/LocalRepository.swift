@@ -26,10 +26,10 @@ struct LocalRepository {
     /// so the distinction can't be recovered downstream — it has to be threaded in from here. It
     /// defaults to ``Analytics/ActivitySource/editor``, the sheet-and-save path every other caller
     /// is a variation on.
-    @discardableResult
     ///
     /// `localID` is minted here unless the caller already has one: the Apple Watch names the
     /// records it asks for, so a repeated delivery finds the record instead of creating another.
+    @discardableResult
     func create(kind: EntityKind, payload: [String: Any], timerActivity: EntityKind? = nil,
                 source: Analytics.ActivitySource = .editor, localID: UUID = UUID()) -> LocalEntity? {
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
@@ -45,7 +45,9 @@ struct LocalRepository {
         // through this method). Timer start/stop are tracked separately at their call sites.
         if kind != .timer && kind != .child {
             Analytics.activityLogged(kind: kind.rawValue, source: source)
-            Self.didLogActivity?(entity)
+            // Logged on the watch, maybe by someone else: no Undo toast here, and it isn't use of
+            // this app for the support nudge.
+            if source != .watch { Self.didLogActivity?(entity) }
         }
         return entity
     }

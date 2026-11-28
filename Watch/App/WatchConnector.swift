@@ -179,6 +179,13 @@ extension WatchConnector: WCSessionDelegate {
         Task { @MainActor in self.take(credentials) }
     }
 
+    nonisolated func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer,
+                             error: Error?) {
+        // A failed transfer leaves the system's queue: forget it, so the next flush queues it again.
+        guard error != nil, let id = Self.actionID(userInfoTransfer) else { return }
+        Task { @MainActor in self.store.untransfer(id) }
+    }
+
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         guard session.isReachable else { return }
         Task { @MainActor in self.flush() }

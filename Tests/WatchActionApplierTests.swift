@@ -85,6 +85,34 @@ final class WatchActionApplierTests: XCTestCase {
         XCTAssertEqual(try mutations().map(\.kind), [.feeding])
     }
 
+    func testFinishingATimerDeletedHereButNotSyncedParksTheRecord() throws {
+        let pulled = try XCTUnwrap(LocalStore.upsertFromServer(
+            try JSONSerialization.data(withJSONObject: ["id": 40, "child": 1, "name": "Feeding",
+                                                        "start": "2023-11-14T22:13:20Z"]),
+            kind: .timer, in: context))
+        LocalRepository(context: context).delete(pulled)
+        let recordID = UUID()
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(600),
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        applier.apply(WatchAction(command: .finishTimer(timerID: pulled.localID, recordID: recordID,
+                                                        record: .feeding(feeding))))
+        let create = try XCTUnwrap(mutations().first { $0.localID == recordID })
+        XCTAssertTrue(create.isStaleTimer)
+    }
+
+    func testWatchEntriesDontToastOrCountOnTheIPhone() throws {
+        let previous = LocalRepository.didLogActivity
+        defer { LocalRepository.didLogActivity = previous }
+        var logged = 0
+        LocalRepository.didLogActivity = { _ in logged += 1 }
+
+        applier.apply(WatchAction(command: .logChange(recordID: UUID(), childID: 1, time: t0, wet: true, solid: false)))
+        XCTAssertEqual(logged, 0)
+        LocalRepository(context: context).create(kind: .change, payload: [
+            "child": 1, "time": "2023-11-14T22:13:20Z", "wet": true, "solid": false])
+        XCTAssertEqual(logged, 1)
+    }
+
     func testLatchedLaterMovesTheTimersStart() throws {
         let timerID = UUID()
         applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)))
