@@ -9,7 +9,7 @@ enum WatchSnapshotBuilder {
     /// can fall back to the one before it until the next snapshot.
     static let recentLimit = 3
 
-    static func build(context: ModelContext, signedIn: Bool, lastServerSync: Date?,
+    static func build(context: ModelContext, server: String? = nil, signedIn: Bool, lastServerSync: Date?,
                       selectedChildID: Int?, processed: [UUID], now: Date = .now) -> WatchSnapshot {
         let childKind = EntityKind.child.rawValue
         let childRecords = (try? context.fetch(FetchDescriptor<LocalEntity>(
@@ -27,7 +27,7 @@ enum WatchSnapshotBuilder {
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-        return WatchSnapshot(generatedAt: now, signedIn: signedIn, lastServerSync: lastServerSync,
+        return WatchSnapshot(generatedAt: now, server: server, signedIn: signedIn, lastServerSync: lastServerSync,
                              selectedChildID: selectedChildID, children: children,
                              processedActionIDs: processed)
     }

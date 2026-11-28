@@ -49,9 +49,11 @@ final class WatchStore {
         state.snapshot = snapshot
         let processed = Set(snapshot.processedActionIDs)
         state.journal.removeAll { processed.contains($0.id) }
-        // A session whose timer is gone everywhere (logged or discarded) is over.
-        let running = Set(state.children.flatMap(\.timers).map(\.id))
-        state.sessions = state.sessions.filter { running.contains($0.key) }
+        // A session whose timer is gone everywhere (logged or discarded) is over, and one whose
+        // start was corrected elsewhere follows it, so the saved feeding uses that start.
+        let timers = Dictionary(state.children.flatMap(\.timers).map { ($0.id, $0) },
+                                uniquingKeysWith: { first, _ in first })
+        state.sessions = WatchState.reconcile(state.sessions, with: timers)
         persist()
         connector?.cancelTransfers(of: processed)
     }
@@ -158,7 +160,7 @@ final class WatchStore {
     // MARK: Plumbing
 
     private func enqueue(_ command: WatchAction.Command) {
-        let action = WatchAction(command: command)
+        let action = WatchAction(command: command, server: state.snapshot?.server)
         state.journal.append(action)
         persist()
         connector?.deliver(action)

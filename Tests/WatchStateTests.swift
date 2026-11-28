@@ -152,6 +152,40 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(session.method(until: end), .rightBreast)
     }
 
+    // MARK: Corrections from elsewhere
+
+    func testSessionFollowsAStartCorrectedOnThePhone() {
+        let timerID = UUID()
+        var session = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        session.switchSide(at: t0.addingTimeInterval(300))
+        let corrected = t0.addingTimeInterval(-120)
+        let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: corrected)
+
+        let result = WatchState.reconcile([timerID: session], with: [timerID: timer])
+        XCTAssertEqual(result[timerID]?.start, corrected)
+        XCTAssertEqual(result[timerID]?.durations(until: t0.addingTimeInterval(600))[.left], 420)
+    }
+
+    func testSessionIgnoresTheServersRoundingAndDropsEndedTimers() {
+        let running = UUID(), ended = UUID()
+        let start = t0.addingTimeInterval(0.4)
+        let sessions = [running: BreastfeedingSession(timerID: running, side: .right, start: start),
+                        ended: BreastfeedingSession(timerID: ended, side: .left, start: t0)]
+        let timer = TimerSummary(id: running, childID: 1, activity: .feeding, name: "Feeding", start: t0)
+
+        let result = WatchState.reconcile(sessions, with: [running: timer])
+        XCTAssertEqual(result.keys.sorted { $0.uuidString < $1.uuidString }, [running])
+        XCTAssertEqual(result[running]?.start, start)
+    }
+
+    func testActionsBelongOnlyToTheServerTheyWereMadeFor() {
+        let action = WatchAction(command: .discardTimer(timerID: UUID()), server: "https://a.example")
+        XCTAssertTrue(action.belongs(toServer: "https://a.example"))
+        XCTAssertFalse(action.belongs(toServer: "https://b.example"))
+        XCTAssertFalse(action.belongs(toServer: nil))
+        XCTAssertTrue(WatchAction(command: .discardTimer(timerID: UUID())).belongs(toServer: nil))
+    }
+
     // MARK: Wire format
 
     func testActionsSurviveTheTrip() throws {
@@ -164,7 +198,7 @@ final class WatchStateTests: XCTestCase {
             WatchAction(command: .finishTimer(timerID: UUID(), recordID: UUID(), record: .feeding(feeding))),
             WatchAction(command: .finishTimer(timerID: UUID(), recordID: UUID(), record: .sleep(childID: 1, start: t0, end: t0))),
             WatchAction(command: .discardTimer(timerID: UUID())),
-            WatchAction(command: .deleteRecord(recordID: UUID())),
+            WatchAction(command: .deleteRecord(recordID: UUID()), server: "https://a.example"),
         ]
         let data = try WatchCoding.encoder.encode(actions)
         XCTAssertEqual(try WatchCoding.decoder.decode([WatchAction].self, from: data), actions)

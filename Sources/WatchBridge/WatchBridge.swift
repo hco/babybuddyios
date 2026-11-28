@@ -104,12 +104,19 @@ struct WatchAction: Codable, Equatable, Identifiable, Hashable {
     let id: UUID
     let createdAt: Date
     let command: Command
+    /// ``WatchSnapshot/server`` of the snapshot the action was made against. Child IDs only mean
+    /// something on that server, so the iPhone drops an action meant for a server it has left.
+    let server: String?
 
-    init(id: UUID = UUID(), createdAt: Date = .now, command: Command) {
+    init(id: UUID = UUID(), createdAt: Date = .now, command: Command, server: String? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.command = command
+        self.server = server
     }
+
+    /// Whether the action was made for the server the iPhone's store belongs to now.
+    func belongs(toServer current: String?) -> Bool { server == current }
 
     enum Command: Codable, Equatable, Hashable {
         case logChange(recordID: UUID, childID: Int, time: Date, wet: Bool, solid: Bool)
@@ -126,6 +133,8 @@ struct WatchAction: Codable, Equatable, Identifiable, Hashable {
 /// What the iPhone knows, cut down to what the watch shows.
 struct WatchSnapshot: Codable, Equatable {
     var generatedAt: Date
+    /// Which server the iPhone's store belongs to (`AppSession.serverKey`), `nil` when none does.
+    var server: String?
     /// Whether the iPhone is signed in to a server. Signed out, actions still queue on the iPhone.
     var signedIn: Bool
     var lastServerSync: Date?

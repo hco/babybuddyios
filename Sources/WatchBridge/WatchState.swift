@@ -101,6 +101,20 @@ enum WatchState {
         return children.first
     }
 
+    /// Sessions of timers still running, each moved to its timer's start when that changed
+    /// elsewhere by more than the second the server rounds to.
+    static func reconcile(_ sessions: [UUID: BreastfeedingSession],
+                          with timers: [UUID: TimerSummary]) -> [UUID: BreastfeedingSession] {
+        var result: [UUID: BreastfeedingSession] = [:]
+        for (id, session) in sessions {
+            guard let timer = timers[id] else { continue }
+            var session = session
+            if abs(session.start.timeIntervalSince(timer.start)) >= 1 { session.moveStart(to: timer.start) }
+            result[id] = session
+        }
+        return result
+    }
+
     /// The side the last feeding ended on: what this watch remembers for that very feeding, else
     /// the one side its method names. `nil` for both breasts logged elsewhere, or a bottle.
     static func lastSide(of feeding: FeedingSummary?, remembered: RememberedSide?) -> BreastSide? {

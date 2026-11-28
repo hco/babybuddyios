@@ -134,8 +134,10 @@ final class WatchActionApplierTests: XCTestCase {
         applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)))
 
         let processed = [UUID()]
-        let snapshot = WatchSnapshotBuilder.build(context: context, signedIn: true, lastServerSync: t0,
-                                                  selectedChildID: 1, processed: processed, now: t0)
+        let snapshot = WatchSnapshotBuilder.build(context: context, server: "https://a.example", signedIn: true,
+                                                  lastServerSync: t0, selectedChildID: 1,
+                                                  processed: processed, now: t0)
+        XCTAssertEqual(snapshot.server, "https://a.example")
         XCTAssertEqual(snapshot.children.map(\.name), ["Ada", "Ben"])
         XCTAssertEqual(snapshot.processedActionIDs, processed)
         let ada = snapshot.children[0]

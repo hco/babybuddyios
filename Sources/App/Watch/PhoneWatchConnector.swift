@@ -64,7 +64,7 @@ final class PhoneWatchConnector: NSObject {
 
     private func makeSnapshot() -> WatchSnapshot {
         WatchSnapshotBuilder.build(
-            context: container.mainContext, signedIn: isSignedIn(),
+            context: container.mainContext, server: AppSession.cachedServer, signedIn: isSignedIn(),
             lastServerSync: SharedDefaults.lastSyncDate,
             selectedChildID: SharedDefaults.selectedChildID, processed: processed.recent)
     }
@@ -76,8 +76,11 @@ final class PhoneWatchConnector: NSObject {
     func apply(_ actions: [WatchAction]) -> Bool {
         let applier = WatchActionApplier(context: container.mainContext)
         var changed = false
+        let server = AppSession.cachedServer
         for action in actions where !processed.contains(action.id) {
-            if applier.apply(action) { changed = true }
+            // Made for a server this iPhone has since left: its child IDs would land on the wrong
+            // child here. Marked processed so the watch drops it.
+            if action.belongs(toServer: server), applier.apply(action) { changed = true }
             processed.insert(action.id)
         }
         return changed

@@ -91,6 +91,10 @@ IDs it applied and lists the newest in each snapshot; the watch drops those from
 Records the watch asks for carry IDs the watch minted, so a finish or an undo can name them before
 the iPhone has seen them, and a repeat delivery finds the record instead of making another.
 
+Each snapshot names the server the iPhone's store belongs to, and each action carries the name from
+the snapshot it was made against. An action for a server the iPhone has since left is dropped,
+because its child IDs would point at someone else's child there.
+
 A timer the watch finishes after another device already logged or discarded it is saved like a
 stale timer from the iPhone: parked in Pending Changes as a likely duplicate.
 

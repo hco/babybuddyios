@@ -37,7 +37,10 @@ final class AppSession {
     /// Which server the cache currently belongs to (see ``serverKey(for:)``). Deliberately in
     /// `UserDefaults` rather than the Keychain: it has to outlive ``signOut``, which clears the
     /// credentials, so a later sign-in can still tell "same server" from "different server".
-    private static let cachedServerKey = "cachedServerURL"
+    static let cachedServerKey = "cachedServerURL"
+
+    /// ``serverKey(for:)`` of the server the cache belongs to, `nil` once it was cleared.
+    static var cachedServer: String? { UserDefaults.standard.string(forKey: cachedServerKey) }
 
     init(context: ModelContext? = nil) {
         self.context = context
