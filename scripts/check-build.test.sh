@@ -10,16 +10,20 @@ echo '{"projectYml": "project.yml"}' > "$T/appstore.json"
 printf 'REVENUECAT_API_KEY =\nSAME_NAME =\nUNUSED =\n#include? "Config.local.xcconfig"\n' > "$T/Config.xcconfig"
 printf '      properties:\n        RevenueCatAPIKey: "$(REVENUECAT_API_KEY)"\n        CFBundleVersion: $(CURRENT_PROJECT_VERSION)\n' > "$T/project.yml"
 
-# bundle <app key> <widget key> <widget build> <SAME_NAME value>
+# bundle <app key> <widget key> <widget build> <SAME_NAME value> [watch app build]
 bundle() {
   rm -rf "$T/App.app"
   python3 - "$T/App.app" "$@" <<'PY'
 import plistlib, sys
 from pathlib import Path
-app, app_key, widget_key, widget_build, same = Path(sys.argv[1]), *sys.argv[2:]
+app, app_key, widget_key, widget_build, same, *watch = Path(sys.argv[1]), *sys.argv[2:]
 base = {"CFBundleShortVersionString": "1.2", "CFBundleVersion": "7"}
-for path, extra in ((app, {"RevenueCatAPIKey": app_key, "SAME_NAME": same}),
-                    (app / "PlugIns/Widgets.appex", {"RevenueCatAPIKey": widget_key, "CFBundleVersion": widget_build})):
+bundles = [(app, {"RevenueCatAPIKey": app_key, "SAME_NAME": same}),
+           (app / "PlugIns/Widgets.appex", {"RevenueCatAPIKey": widget_key, "CFBundleVersion": widget_build})]
+if watch:
+    bundles += [(app / "Watch/Watch.app", {"CFBundleVersion": watch[0]}),
+                (app / "Watch/Watch.app/PlugIns/Complications.appex", {})]
+for path, extra in bundles:
     path.mkdir(parents=True)
     (path / "Info.plist").write_bytes(plistlib.dumps({**base, **extra}))
 PY
@@ -38,5 +42,7 @@ expect fail 'REVENUECAT_API_KEY is empty in the release build (App.app, Info.pli
 expect fail 'REVENUECAT_API_KEY is empty in the release build (Widgets.appex' key '' 7 value
 expect fail 'SAME_NAME is empty in the release build (App.app' key key 7 ''
 expect fail 'Widgets.appex has CFBundleVersion 6, but App.app has 7' key key 6 value
+expect pass 'Build check passed: App.app, Widgets.appex, Watch.app, Complications.appex' key key 7 value 7
+expect fail 'Watch.app has CFBundleVersion 6, but App.app has 7' key key 7 value 6
 [ "$FAILED" = 0 ] && echo "check-build: all cases pass"
 exit "$FAILED"

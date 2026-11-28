@@ -68,3 +68,29 @@ the sync queue when offline, exactly like in-app writes.
 Live Activities are the one exception. Widget and Siri intents run in the extension process,
 where ActivityKit cannot be driven, so the app reconciles the Live Activity banner whenever it
 next becomes active.
+
+## Apple Watch
+
+The watch app is offline-first in the same way, one step removed. It keeps the last snapshot the
+iPhone sent and a journal of its own actions on disk, and every screen and complication shows the
+snapshot with the journal applied on top, so a tap shows at once with no iPhone in reach.
+
+```
+Watch screens ─► WatchStore (snapshot + journal, saved to the App Group)
+                     │ WatchAction                        ▲ WatchSnapshot
+                     ▼                                    │
+               WatchConnectivity ───────────────► PhoneWatchConnector
+                                                          │
+                                     WatchActionApplier ─► LocalRepository ─► SyncEngine
+```
+
+Each action is sent as a queued `transferUserInfo`, which the system delivers whenever the iPhone
+is next reachable, and, while it is reachable, as a message holding the whole unconfirmed journal,
+which also wakes the iPhone app. Both paths keep the watch's order. The iPhone records which action
+IDs it applied and lists the newest in each snapshot; the watch drops those from its journal.
+Records the watch asks for carry IDs the watch minted, so a finish or an undo can name them before
+the iPhone has seen them, and a repeat delivery finds the record instead of making another.
+
+A timer the watch finishes after another device already logged or discarded it is saved like a
+stale timer from the iPhone: parked in Pending Changes as a likely duplicate.
+

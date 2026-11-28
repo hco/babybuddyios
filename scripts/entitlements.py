@@ -5,9 +5,10 @@
     scripts/entitlements.py verify <project.xcodeproj> <path to .app> <team ID>
 
 An unsigned archive carries no entitlements, and export re-signs each bundle
-with the ones already on it. `embed` gives the app and each extension under
-PlugIns/ its target's entitlements with an ad-hoc signature, so export only
-has to fill in the profile's values. `verify` checks that every key is still
+with the ones already on it. `embed` gives the app, each extension under
+PlugIns/, and the watch app under Watch/ with its own extensions, its target's
+entitlements with an ad-hoc signature, so export only has to fill in the
+profile's values. `verify` checks that every key is still
 there on what export signed.
 """
 import json
@@ -40,8 +41,10 @@ def main(action, project, app, team):
     app = Path(app)
     wanted = sources(project, team)
     failed = False
-    # Extensions first: the app's signature covers them.
-    for bundle in [*sorted(app.glob("PlugIns/*.appex")), app]:
+    # Innermost first: each signature covers the bundles inside it.
+    bundles = [*sorted(app.glob("Watch/*.app/PlugIns/*.appex")), *sorted(app.glob("Watch/*.app")),
+               *sorted(app.glob("PlugIns/*.appex")), app]
+    for bundle in bundles:
         if bundle.name not in wanted:
             print(f"{bundle.name}: no entitlements")
             continue

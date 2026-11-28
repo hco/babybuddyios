@@ -4,10 +4,11 @@
     scripts/check-build.py <path to .app> [team ID]
 
 - Every Info.plist key that project.yml fills from a Config.xcconfig variable
-  has a value, in the app and in each extension under PlugIns/. An empty one
+  has a value, in the app, in each extension under PlugIns/, and in the watch
+  app under Watch/ and its extensions. An empty one
   means the 1Password Environment lacks it. A key a bundle does not have is
   skipped.
-- Each extension carries the app's version and build number.
+- Each extension and the watch app carry the app's version and build number.
 - With a team ID, the app and each extension are signed by that team.
 
 REPO_ROOT points at another checkout (the test). Never prints a value.
@@ -34,7 +35,8 @@ def problems(app, team=None):
     filled = {(key, var) for key, var in re.findall(r'^ *(\w+): *"?\$\(([A-Z0-9_]+)\)"? *$', project_yml.read_text(), re.M) if var in declared}
     filled |= {(var, var) for var in declared}
 
-    bundles = [app, *sorted(app.glob("PlugIns/*.appex"))]
+    bundles = [app, *sorted(app.glob("PlugIns/*.appex")),
+               *sorted(app.glob("Watch/*.app")), *sorted(app.glob("Watch/*.app/PlugIns/*.appex"))]
     info = {b: plistlib.loads((b / "Info.plist").read_bytes()) for b in bundles}
     found = []
     for b in bundles:

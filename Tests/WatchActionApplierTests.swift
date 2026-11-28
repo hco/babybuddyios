@@ -1,0 +1,177 @@
+import XCTest
+import SwiftData
+@testable import BabyBuddy
+
+/// What the iPhone does with the watch's actions: each one becomes an ordinary queued write, a
+/// repeat delivery changes nothing, and the snapshot sent back reflects it.
+@MainActor
+final class WatchActionApplierTests: XCTestCase {
+    private var container: ModelContainer!
+    private var context: ModelContext!
+    private var applier: WatchActionApplier!
+    private let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+    override func setUp() async throws {
+        container = LocalStore.makeContainer(inMemory: true)
+        context = container.mainContext
+        applier = WatchActionApplier(context: context)
+    }
+
+    private func entities(_ kind: EntityKind) throws -> [LocalEntity] {
+        try context.fetch(FetchDescriptor<LocalEntity>()).filter { $0.kind == kind }
+    }
+
+    private func mutations() throws -> [PendingMutation] {
+        try context.fetch(FetchDescriptor<PendingMutation>())
+    }
+
+    private func child(id: Int, name: String) throws {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "id": id, "first_name": name, "last_name": "", "birth_date": "2024-01-01", "slug": name.lowercased()])
+        LocalStore.upsertFromServer(payload, kind: .child, in: context)
+    }
+
+    // MARK: Diaper
+
+    func testChangeIsCreatedUnderTheWatchsID() throws {
+        let recordID = UUID()
+        let action = WatchAction(command: .logChange(recordID: recordID, childID: 1, time: t0, wet: true, solid: false))
+
+        XCTAssertTrue(applier.apply(action))
+        XCTAssertFalse(applier.apply(action), "a second delivery must not log a second change")
+
+        let changes = try entities(.change)
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(changes.first?.localID, recordID)
+        XCTAssertEqual(changes.first?.childID, 1)
+        XCTAssertEqual(changes.first?.payloadObject["wet"] as? Bool, true)
+        XCTAssertEqual(changes.first?.payloadObject["solid"] as? Bool, false)
+        XCTAssertEqual(try mutations().map(\.op), [.create])
+    }
+
+    func testUndoBeforeSyncDropsTheChange() throws {
+        let recordID = UUID()
+        applier.apply(WatchAction(command: .logChange(recordID: recordID, childID: 1, time: t0, wet: true, solid: false)))
+        XCTAssertTrue(applier.apply(WatchAction(command: .deleteRecord(recordID: recordID))))
+        XCTAssertTrue(try entities(.change).isEmpty)
+        XCTAssertTrue(try mutations().isEmpty)
+    }
+
+    // MARK: Breastfeeding
+
+    func testFeedingStartedAndFinishedOnTheWatch() throws {
+        let timerID = UUID(), recordID = UUID()
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)))
+
+        let timer = try XCTUnwrap(LocalStore.fetch(localID: timerID, in: context))
+        XCTAssertTrue(timer.isRunningTimer)
+        XCTAssertEqual(timer.timerActivityRaw, EntityKind.feeding.rawValue)
+        XCTAssertEqual(timer.payloadObject["name"] as? String, "Feeding")
+
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(14 * 60),
+                                   type: WatchFeedingType.breastMilk, method: WatchFeedingMethod.bothBreasts.rawValue,
+                                   notes: "Left 8 min, Right 6 min")
+        XCTAssertTrue(applier.apply(WatchAction(command: .finishTimer(timerID: timerID, recordID: recordID,
+                                                                      record: .feeding(feeding)))))
+
+        XCTAssertNil(LocalStore.fetch(localID: timerID, in: context), "the timer is logged, not left running")
+        let logged = try XCTUnwrap(LocalStore.fetch(localID: recordID, in: context))
+        XCTAssertEqual(logged.kind, .feeding)
+        XCTAssertEqual(logged.payloadObject["method"] as? String, "both breasts")
+        XCTAssertEqual(logged.payloadObject["type"] as? String, "breast milk")
+        XCTAssertEqual(logged.payloadObject["notes"] as? String, "Left 8 min, Right 6 min")
+        XCTAssertEqual(logged.startEndDates.end, t0.addingTimeInterval(14 * 60))
+        // The timer never reached the server, so only the feeding goes out.
+        XCTAssertEqual(try mutations().map(\.kind), [.feeding])
+    }
+
+    func testLatchedLaterMovesTheTimersStart() throws {
+        let timerID = UUID()
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)))
+        let latched = t0.addingTimeInterval(30)
+        XCTAssertTrue(applier.apply(WatchAction(command: .setTimerStart(timerID: timerID, start: latched))))
+        XCTAssertEqual(LocalStore.fetch(localID: timerID, in: context)?.timestamp, latched)
+    }
+
+    func testFinishingATimerAlreadyGoneParksTheRecordAsALikelyDuplicate() throws {
+        let recordID = UUID()
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(600),
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        XCTAssertTrue(applier.apply(WatchAction(command: .finishTimer(timerID: UUID(), recordID: recordID,
+                                                                      record: .feeding(feeding)))))
+        let create = try XCTUnwrap(mutations().first)
+        XCTAssertEqual(create.localID, recordID)
+        XCTAssertTrue(create.isStaleTimer)
+    }
+
+    func testDiscardingARunningTimerLeavesNothing() throws {
+        let timerID = UUID()
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .sleep, start: t0)))
+        XCTAssertTrue(applier.apply(WatchAction(command: .discardTimer(timerID: timerID))))
+        XCTAssertTrue(try entities(.timer).isEmpty)
+        XCTAssertTrue(try mutations().isEmpty)
+    }
+
+    func testSleepIsLoggedWithItsStartAndEnd() throws {
+        let timerID = UUID(), recordID = UUID()
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .sleep, start: t0)))
+        applier.apply(WatchAction(command: .finishTimer(timerID: timerID, recordID: recordID,
+                                                        record: .sleep(childID: 1, start: t0, end: t0.addingTimeInterval(3600)))))
+        let sleep = try XCTUnwrap(LocalStore.fetch(localID: recordID, in: context))
+        XCTAssertEqual(sleep.kind, .sleep)
+        XCTAssertEqual(sleep.startEndDates.start, t0)
+    }
+
+    // MARK: Snapshot
+
+    func testSnapshotCarriesTheLatestOfEachAndRunningTimers() throws {
+        try child(id: 1, name: "Ada")
+        try child(id: 2, name: "Ben")
+        let first = UUID(), second = UUID(), timerID = UUID()
+        applier.apply(WatchAction(command: .logChange(recordID: first, childID: 1, time: t0, wet: true, solid: false)))
+        applier.apply(WatchAction(command: .logChange(recordID: second, childID: 1, time: t0.addingTimeInterval(60),
+                                                      wet: false, solid: true)))
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)))
+
+        let processed = [UUID()]
+        let snapshot = WatchSnapshotBuilder.build(context: context, signedIn: true, lastServerSync: t0,
+                                                  selectedChildID: 1, processed: processed, now: t0)
+        XCTAssertEqual(snapshot.children.map(\.name), ["Ada", "Ben"])
+        XCTAssertEqual(snapshot.processedActionIDs, processed)
+        let ada = snapshot.children[0]
+        XCTAssertEqual(ada.changes.map(\.recordID), [second, first])
+        XCTAssertEqual(ada.timers.map(\.id), [timerID])
+        XCTAssertEqual(ada.timers.first?.activity, .feeding)
+        XCTAssertTrue(snapshot.children[1].changes.isEmpty)
+    }
+
+    func testSnapshotLeavesOutRecordsBeingDeleted() throws {
+        try child(id: 1, name: "Ada")
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "id": 7, "child": 1, "time": "2024-01-15T10:00:00Z", "wet": true, "solid": false])
+        let change = try XCTUnwrap(LocalStore.upsertFromServer(payload, kind: .change, in: context))
+        LocalRepository(context: context).delete(change)
+
+        let snapshot = WatchSnapshotBuilder.build(context: context, signedIn: true, lastServerSync: nil,
+                                                  selectedChildID: nil, processed: [])
+        XCTAssertTrue(snapshot.children[0].changes.isEmpty)
+    }
+
+    // MARK: Processed log
+
+    func testProcessedLogKeepsTheNewestAndSurvivesARelaunch() throws {
+        let suite = "WatchActionApplierTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let log = ProcessedLog(defaults: defaults)
+        let ids = (0..<(ProcessedLog.capacity + 5)).map { _ in UUID() }
+        ids.forEach(log.insert)
+        XCTAssertFalse(log.contains(ids[0]))
+        XCTAssertTrue(log.contains(ids.last!))
+        XCTAssertEqual(log.recent.count, ProcessedLog.capacity)
+
+        let relaunched = ProcessedLog(defaults: defaults)
+        XCTAssertEqual(relaunched.recent, log.recent)
+    }
+}

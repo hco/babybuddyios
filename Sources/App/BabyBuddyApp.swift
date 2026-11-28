@@ -11,11 +11,14 @@ struct BabyBuddyApp: App {
     @State private var purchases: PurchaseManager
     @State private var lock = AppLockManager()
     @State private var router: DeepLinkRouter
-    @State private var liveActivity = LiveActivityManager()
+    @State private var liveActivity: LiveActivityManager
     @State private var icons = AppIconManager()
     @Environment(\.scenePhase) private var scenePhase
     private let container: ModelContainer
     private let timerAlerts: TimerAlertDelegate
+    /// The Apple Watch link. Started in `init` so a message from the watch that launches the app
+    /// in the background is received.
+    private let watch: PhoneWatchConnector
 
     private static let refreshTaskID = "com.kurtisguy.BabyBuddy.sync"
 
@@ -59,9 +62,27 @@ struct BabyBuddyApp: App {
         let session = AppSession(context: container.mainContext)
         let purchases = PurchaseManager()
         self.container = container
+        let sync = SyncEngine(session: session, context: container.mainContext)
+        let liveActivity = LiveActivityManager()
         _session = State(initialValue: session)
-        _sync = State(initialValue: SyncEngine(session: session, context: container.mainContext))
+        _sync = State(initialValue: sync)
         _purchases = State(initialValue: purchases)
+        _liveActivity = State(initialValue: liveActivity)
+
+        let watch = PhoneWatchConnector(container: container)
+        watch.isSignedIn = { session.isAuthenticated }
+        watch.afterChange = {
+            if session.isAuthenticated { await sync.sync() }
+            await liveActivity.reconcile()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        self.watch = watch
+        if #available(iOS 18, *) {
+            // Anything saved on the iPhone (an entry, a sync) reaches the watch a second later.
+            NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { watch.schedulePush() }
+            }
+        }
     }
 
     var body: some Scene {
@@ -80,7 +101,9 @@ struct BabyBuddyApp: App {
                 // Live Activity doesn't outlive the data behind it.
                 .onChange(of: session.isAuthenticated) { _, _ in
                     Task { await liveActivity.reconcile() }
+                    watch.pushSnapshot()
                 }
+                .onChange(of: sync.lastSyncDate) { _, _ in watch.pushSnapshot() }
         }
         // Analytics and purchases start once a scene is in the foreground, not in `init`. A
         // background-refresh launch runs `init` too, and the SDK would count it as a session.
@@ -109,6 +132,7 @@ struct BabyBuddyApp: App {
                 lock.didEnterBackground()
                 scheduleBackgroundSync()
                 WidgetCenter.shared.reloadAllTimelines() // reflect in-app timer changes on the widgets
+                watch.pushSnapshot()
             default:
                 break
             }
