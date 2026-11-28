@@ -70,6 +70,23 @@
         }
       }
     },
+    "%@ %lld min, %@ %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld min, %@ %lld min"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld Min., %3$@ %4$lld Min."
+          }
+        }
+      }
+    },
     "%@ OK": {
       "extractionState": "manual",
       "localizations": {
@@ -208,6 +225,23 @@
         }
       }
     },
+    "%@ logged · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ logged · %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ gespeichert · %2$@"
+          }
+        }
+      }
+    },
     "%@ looks like %@. In %@ that's %@°, over your fever line.": {
       "extractionState": "manual",
       "localizations": {
@@ -323,6 +357,23 @@
         }
       }
     },
+    "%@ since %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ since %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ seit %2$@"
+          }
+        }
+      }
+    },
     "%@ since %@'s last dose at %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -388,6 +439,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ de sono"
+          }
+        }
+      }
+    },
+    "%@ started": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ started"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gestartet"
           }
         }
       }
@@ -1586,6 +1654,40 @@
         }
       }
     },
+    "%lld min ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min ago"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vor %lld Min."
+          }
+        }
+      }
+    },
+    "%lld min earlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min earlier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Min. früher"
+          }
+        }
+      }
+    },
     "%lld minutes": {
       "extractionState": "manual",
       "localizations": {
@@ -2424,6 +2526,40 @@
         }
       }
     },
+    "1 minute earlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 minute earlier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute früher"
+          }
+        }
+      }
+    },
+    "1 minute later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 minute later"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute später"
+          }
+        }
+      }
+    },
     "1h 10m · Nap": {
       "extractionState": "manual",
       "localizations": {
@@ -2466,6 +2602,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Código de 6 dígitos"
+          }
+        }
+      }
+    },
+    "<1 min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1 min"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "<1 Min."
           }
         }
       }
@@ -2788,6 +2941,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tipo de atividade"
+          }
+        }
+      }
+    },
+    "Actually left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actually left"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doch links"
+          }
+        }
+      }
+    },
+    "Actually right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actually right"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doch rechts"
           }
         }
       }
@@ -3390,6 +3577,23 @@
         }
       }
     },
+    "Amount, notes, tags…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount, notes, tags…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menge, Notiz, Tags…"
+          }
+        }
+      }
+    },
     "An entry saved as the connection dropped no longer gets stuck": {
       "extractionState": "manual",
       "localizations": {
@@ -3547,6 +3751,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aparência"
+          }
+        }
+      }
+    },
+    "Apply": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernehmen"
           }
         }
       }
@@ -4143,6 +4364,24 @@
         }
       }
     },
+    "Both": {
+      "comment": "A diaper that is wet and solid",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beides"
+          }
+        }
+      }
+    },
     "Both Breasts": {
       "extractionState": "manual",
       "localizations": {
@@ -4162,6 +4401,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Os dois seios"
+          }
+        }
+      }
+    },
+    "Both sides": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both sides"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide Seiten"
           }
         }
       }
@@ -4231,6 +4487,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leite materno"
+          }
+        }
+      }
+    },
+    "Breastfeeding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Breastfeeding"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stillen"
+          }
+        }
+      }
+    },
+    "Breastfeeding, started %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Breastfeeding, started %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stillen, begonnen um %@"
           }
         }
       }
@@ -4511,6 +4801,74 @@
         }
       }
     },
+    "Change start time, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change start time, %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startzeit ändern, %@"
+          }
+        }
+      }
+    },
+    "Change to solid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change to solid"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Stuhlgang ändern"
+          }
+        }
+      }
+    },
+    "Change to wet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change to wet"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf nass ändern"
+          }
+        }
+      }
+    },
+    "Change to wet and solid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change to wet and solid"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf nass und Stuhlgang ändern"
+          }
+        }
+      }
+    },
     "Changed": {
       "extractionState": "manual",
       "localizations": {
@@ -4576,6 +4934,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alterado no servidor e neste dispositivo"
+          }
+        }
+      }
+    },
+    "Changed to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed to %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ geändert"
           }
         }
       }
@@ -5132,6 +5507,23 @@
         }
       }
     },
+    "Color (optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color (optional)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbe (optional)"
+          }
+        }
+      }
+    },
     "Color changes only on this phone": {
       "extractionState": "manual",
       "localizations": {
@@ -5385,6 +5777,23 @@
         }
       }
     },
+    "Corrected to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Corrected to %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ korrigiert"
+          }
+        }
+      }
+    },
     "Couldn't change the app icon. Please try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -5588,6 +5997,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Falha na sincronização. %@. Abre Alterações pendentes."
+          }
+        }
+      }
+    },
+    "Counts from the start, not as a switch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counts from the start, not as a switch."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zählt ab Start, nicht als Wechsel."
           }
         }
       }
@@ -6163,6 +6589,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Troca de fralda"
+          }
+        }
+      }
+    },
+    "Diaper too?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diaper too?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windel gleich mit?"
+          }
+        }
+      }
+    },
+    "Diaper: %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diaper: %@ · %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windel: %1$@ · %2$@"
           }
         }
       }
@@ -7437,6 +7897,23 @@
         }
       }
     },
+    "Feeding saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feeding saved"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mahlzeit gespeichert"
+          }
+        }
+      }
+    },
     "Feeding since": {
       "extractionState": "manual",
       "localizations": {
@@ -7712,6 +8189,23 @@
         }
       }
     },
+    "Finish breastfeeding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish breastfeeding"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stillen beenden"
+          }
+        }
+      }
+    },
     "Finished": {
       "extractionState": "manual",
       "localizations": {
@@ -7771,6 +8265,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Corrija aqui e salve, ou tente de novo ou descarte em Alterações pendentes"
+          }
+        }
+      }
+    },
+    "Fix sides": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix sides"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten korrigieren"
           }
         }
       }
@@ -8511,6 +9022,23 @@
         }
       }
     },
+    "Hide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausblenden"
+          }
+        }
+      }
+    },
     "Hides the colors": {
       "extractionState": "manual",
       "localizations": {
@@ -8833,6 +9361,23 @@
         }
       }
     },
+    "Instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instead"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stattdessen"
+          }
+        }
+      }
+    },
     "It's been %lld hr since %@'s last reading (%@).": {
       "extractionState": "manual",
       "localizations": {
@@ -9086,6 +9631,24 @@
         }
       }
     },
+    "L": {
+      "comment": "Left breast, one letter",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L"
+          }
+        }
+      }
+    },
     "Last dose %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -9195,6 +9758,23 @@
         }
       }
     },
+    "Last: %@, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last: %@, %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt: %1$@, %2$@"
+          }
+        }
+      }
+    },
     "Latest": {
       "extractionState": "manual",
       "localizations": {
@@ -9241,6 +9821,23 @@
         }
       }
     },
+    "Left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links"
+          }
+        }
+      }
+    },
     "Left Breast": {
       "extractionState": "manual",
       "localizations": {
@@ -9260,6 +9857,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seio esquerdo"
+          }
+        }
+      }
+    },
+    "Left, running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left, running"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links, läuft"
           }
         }
       }
@@ -9448,6 +10062,23 @@
         }
       }
     },
+    "Log a bottle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log a bottle"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flasche erfassen"
+          }
+        }
+      }
+    },
     "Log a diaper change": {
       "extractionState": "manual",
       "localizations": {
@@ -9517,6 +10148,23 @@
         }
       }
     },
+    "Log solid diaper": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log solid diaper"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windel mit Stuhlgang erfassen"
+          }
+        }
+      }
+    },
     "Log temperature": {
       "extractionState": "manual",
       "localizations": {
@@ -9563,6 +10211,40 @@
         }
       }
     },
+    "Log wet and solid diaper": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log wet and solid diaper"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windel nass und mit Stuhlgang erfassen"
+          }
+        }
+      }
+    },
+    "Log wet diaper": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Log wet diaper"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nasse Windel erfassen"
+          }
+        }
+      }
+    },
     "Logged %@": {
       "extractionState": "manual",
       "localizations": {
@@ -9605,6 +10287,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Temperatura registrada %@. O modo doença deixa temperaturas, doses e fraldas em uma tela só."
+          }
+        }
+      }
+    },
+    "Logged at %@, when the feeding ended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logged at %@, when the feeding ended."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird mit %@ gespeichert, dem Ende der Mahlzeit."
           }
         }
       }
@@ -10253,6 +10952,23 @@
         }
       }
     },
+    "Next": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes"
+          }
+        }
+      }
+    },
     "Next dose": {
       "extractionState": "manual",
       "localizations": {
@@ -10341,6 +11057,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Próximo remédio novo"
+          }
+        }
+      }
+    },
+    "Next time: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next time: %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächstes Mal: %@"
           }
         }
       }
@@ -11012,6 +11745,23 @@
         }
       }
     },
+    "Not latched yet? Restart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not latched yet? Restart"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht angedockt? Neu starten"
+          }
+        }
+      }
+    },
     "Not needed": {
       "extractionState": "manual",
       "localizations": {
@@ -11426,6 +12176,40 @@
         }
       }
     },
+    "One tap logs it. Time and color afterwards.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One tap logs it. Time and color afterwards."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Tap speichert. Zeit und Farbe danach."
+          }
+        }
+      }
+    },
+    "One tap starts. You can fix the start time afterwards.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One tap starts. You can fix the start time afterwards."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Tap startet. Die Startzeit lässt sich danach anpassen."
+          }
+        }
+      }
+    },
     "One-time tip · not a subscription — supports this app, not the Baby Buddy open-source project.": {
       "extractionState": "manual",
       "localizations": {
@@ -11472,6 +12256,23 @@
         }
       }
     },
+    "Only left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only left"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur links"
+          }
+        }
+      }
+    },
     "Only on this phone": {
       "extractionState": "manual",
       "localizations": {
@@ -11491,6 +12292,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Só neste celular"
+          }
+        }
+      }
+    },
+    "Only right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only right"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur rechts"
           }
         }
       }
@@ -12438,6 +13256,24 @@
         }
       }
     },
+    "R": {
+      "comment": "Right breast, one letter",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "R"
+          }
+        }
+      }
+    },
     "Rate on the App Store": {
       "extractionState": "manual",
       "localizations": {
@@ -13105,6 +13941,23 @@
         }
       }
     },
+    "Right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechts"
+          }
+        }
+      }
+    },
     "Right Breast": {
       "extractionState": "manual",
       "localizations": {
@@ -13124,6 +13977,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seio direito"
+          }
+        }
+      }
+    },
+    "Right, running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right, running"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechts, läuft"
           }
         }
       }
@@ -14857,6 +15727,40 @@
         }
       }
     },
+    "Start left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start left"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links starten"
+          }
+        }
+      }
+    },
+    "Start right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start right"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechts starten"
+          }
+        }
+      }
+    },
     "Start sick mode": {
       "extractionState": "manual",
       "localizations": {
@@ -15018,6 +15922,91 @@
         }
       }
     },
+    "Started earlier?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started earlier?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früher angefangen?"
+          }
+        }
+      }
+    },
+    "Started left instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started left instead"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doch links begonnen"
+          }
+        }
+      }
+    },
+    "Started right instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started right instead"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doch rechts begonnen"
+          }
+        }
+      }
+    },
+    "Started with left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started with left"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit links angefangen"
+          }
+        }
+      }
+    },
+    "Started with right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Started with right"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit rechts angefangen"
+          }
+        }
+      }
+    },
     "Starts": {
       "extractionState": "manual",
       "localizations": {
@@ -15060,6 +16049,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inicia um cronômetro do Baby Buddy para uma atividade."
+          }
+        }
+      }
+    },
+    "Still one entry, not a second.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still one entry, not a second."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bleibt ein Eintrag, kein zweiter."
           }
         }
       }
@@ -15340,6 +16346,23 @@
         }
       }
     },
+    "Suggested next": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested next"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes vorgeschlagen"
+          }
+        }
+      }
+    },
     "Support": {
       "extractionState": "manual",
       "localizations": {
@@ -15543,6 +16566,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trocar de criança"
+          }
+        }
+      }
+    },
+    "Switch to left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to left"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu links wechseln"
+          }
+        }
+      }
+    },
+    "Switch to right": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to right"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu rechts wechseln"
+          }
+        }
+      }
+    },
+    "Switched 1 minute earlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched 1 minute earlier"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute früher gewechselt"
+          }
+        }
+      }
+    },
+    "Switched 1 minute later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched 1 minute later"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute später gewechselt"
+          }
+        }
+      }
+    },
+    "Switched at": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched at"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gewechselt um"
+          }
+        }
+      }
+    },
+    "Switched earlier?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched earlier?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon früher gewechselt?"
+          }
+        }
+      }
+    },
+    "Switched to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu %@ gewechselt"
           }
         }
       }
@@ -16582,6 +17724,23 @@
         }
       }
     },
+    "The timer keeps running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The timer keeps running."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Uhr läuft weiter."
+          }
+        }
+      }
+    },
     "The timer stops when you tap Stop, not when you save.": {
       "extractionState": "manual",
       "localizations": {
@@ -17519,6 +18678,57 @@
         }
       }
     },
+    "Undo diaper": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo diaper"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windel rückgängig machen"
+          }
+        }
+      }
+    },
+    "Undo feeding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo feeding"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mahlzeit rückgängig machen"
+          }
+        }
+      }
+    },
+    "Undo side change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo side change"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seitenwechsel rückgängig machen"
+          }
+        }
+      }
+    },
     "Unit": {
       "extractionState": "manual",
       "localizations": {
@@ -18117,6 +19327,23 @@
         }
       }
     },
+    "When?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When?"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann?"
+          }
+        }
+      }
+    },
     "Where do I find these?": {
       "extractionState": "manual",
       "localizations": {
@@ -18308,6 +19535,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escreva algo nesta nota."
+          }
+        }
+      }
+    },
+    "Wrong one? Tap another above.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong one? Tap another above."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falsch getippt? Oben andere Art wählen."
+          }
+        }
+      }
+    },
+    "Wrong side? Fix it here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong side? Fix it here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falsche Seite? Hier korrigieren."
           }
         }
       }
@@ -18703,6 +19964,23 @@
         }
       }
     },
+    "both sides": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "both sides"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "beide Seiten"
+          }
+        }
+      }
+    },
     "child": {
       "extractionState": "manual",
       "localizations": {
@@ -18998,6 +20276,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "última: %@"
+          }
+        }
+      }
+    },
+    "logged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "logged"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gespeichert"
           }
         }
       }

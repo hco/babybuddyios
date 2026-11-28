@@ -962,7 +962,17 @@ struct EntityEditorView: View {
         // record timed now: `buildPayload` only carries `entity`'s id.
         if let c = entity?.payloadObject["child"] as? Int { selectedChildID = c }
         guard let p = (entity ?? template)?.payloadObject else { return }
-        defer { if entity == nil { time = Date() } }
+        defer {
+            if entity == nil {
+                time = Date()
+                // A template with a duration (the last bottle) keeps it, ending now.
+                if template != nil {
+                    let length = max(0, end.timeIntervalSince(start))
+                    end = Date()
+                    start = end.addingTimeInterval(-length)
+                }
+            }
+        }
         func parseDate(_ key: String) -> Date? { (p[key] as? String).flatMap(APIDate.parse) }
         start = parseDate("start") ?? start
         end = parseDate("end") ?? end

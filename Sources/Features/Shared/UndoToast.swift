@@ -76,6 +76,12 @@ final class UndoToastCenter {
         current = nil
     }
 
+    /// Take down the toast for `localID`, for a screen that confirms the record itself with its
+    /// own way back (Home's one-tap logging).
+    func dismiss(localID: UUID) {
+        if current?.localID == localID { dismiss() }
+    }
+
     /// Reverse the shown change. A create is looked up fresh: it may already be gone (deleted from
     /// the Timeline while the toast was up), in which case there is nothing to do.
     func undo(in context: ModelContext) {
