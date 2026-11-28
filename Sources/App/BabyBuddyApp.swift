@@ -71,6 +71,12 @@ struct BabyBuddyApp: App {
 
         let watch = PhoneWatchConnector(container: container)
         watch.isSignedIn = { session.isAuthenticated }
+        watch.credentials = {
+            // Demo data has no server behind it.
+            guard !session.isDemo, let config = session.config, let server = AppSession.cachedServer else { return nil }
+            return WatchCredentials(server: server, baseURL: config.baseURL, token: config.token,
+                                    headers: config.headers.map { .init(name: $0.name, value: $0.value) })
+        }
         watch.afterChange = {
             if session.isAuthenticated { await sync.sync() }
             await liveActivity.reconcile()

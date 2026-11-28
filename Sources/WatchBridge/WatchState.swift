@@ -93,6 +93,27 @@ enum WatchState {
         return children
     }
 
+    /// Pending actions the server doesn't have in full yet.
+    static func undelivered(_ pending: [WatchAction], direct: [UUID: WatchDirectResult]) -> [WatchAction] {
+        pending.filter { direct[$0.id]?.complete != true }
+    }
+
+    /// Where the timer or record `localID` lives on the server: from what this watch sent there
+    /// itself, else from the iPhone's snapshot. `nil` when unknown or deleted.
+    static func serverRef(for localID: UUID, snapshot: WatchSnapshot?,
+                          direct: [UUID: WatchDirectResult]) -> (path: String, id: Int)? {
+        if direct.values.contains(where: { $0.deleted.contains(localID) }) { return nil }
+        for result in direct.values {
+            if let record = result.records[localID], let id = record.serverID { return (record.path, id) }
+        }
+        for child in snapshot?.children ?? [] {
+            if let id = child.timers.first(where: { $0.id == localID })?.serverID { return (WatchAPI.timers, id) }
+            if let id = child.feedings.first(where: { $0.recordID == localID })?.serverID { return (WatchAPI.feedings, id) }
+            if let id = child.changes.first(where: { $0.recordID == localID })?.serverID { return (WatchAPI.changes, id) }
+        }
+        return nil
+    }
+
     /// The child to show: the one picked on the watch, else the iPhone's, else the first.
     static func selectedChild(in children: [WatchChildState], watchChoice: Int?,
                               phoneChoice: Int?) -> WatchChildState? {

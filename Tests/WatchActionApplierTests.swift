@@ -122,6 +122,87 @@ final class WatchActionApplierTests: XCTestCase {
         XCTAssertEqual(sleep.startEndDates.start, t0)
     }
 
+    // MARK: Already sent to the server by the watch
+
+    private func serverPayload(_ object: [String: Any]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: object)
+    }
+
+    func testChangeTheServerHasIsStoredSyncedAndNotQueued() throws {
+        let recordID = UUID()
+        let action = WatchAction(command: .logChange(recordID: recordID, childID: 1, time: t0, wet: true, solid: false))
+        let answer = try serverPayload(["id": 31, "child": 1, "time": "2023-11-14T22:13:20Z", "wet": true, "solid": false])
+        let direct = WatchDirectResult(records: [recordID: .init(path: WatchAPI.changes, payload: answer)], complete: true)
+
+        XCTAssertTrue(applier.apply(action, direct: direct))
+        let change = try XCTUnwrap(LocalStore.fetch(localID: recordID, in: context))
+        XCTAssertEqual(change.serverID, 31)
+        XCTAssertEqual(change.syncState, .synced)
+        XCTAssertEqual(change.childID, 1)
+        XCTAssertTrue(try mutations().isEmpty, "the server has it: nothing may be sent again")
+    }
+
+    func testAPulledCopyTakesTheWatchsID() throws {
+        let pulled = try XCTUnwrap(LocalStore.upsertFromServer(
+            try serverPayload(["id": 31, "child": 1, "time": "2023-11-14T22:13:20Z", "wet": true, "solid": false]),
+            kind: .change, in: context))
+        let recordID = UUID()
+        let direct = WatchDirectResult(records: [recordID: .init(path: WatchAPI.changes, payload: pulled.payload)],
+                                       complete: true)
+        applier.apply(WatchAction(command: .logChange(recordID: recordID, childID: 1, time: t0, wet: true, solid: false)),
+                      direct: direct)
+        XCTAssertEqual(try entities(.change).map(\.localID), [recordID])
+    }
+
+    func testFeedingFinishedOnTheServerRemovesTheTimerHere() throws {
+        let timerID = UUID(), recordID = UUID()
+        let timerAnswer = try serverPayload(["id": 40, "child": 1, "name": "Feeding", "start": "2023-11-14T22:13:20Z"])
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)),
+                      direct: WatchDirectResult(records: [timerID: .init(path: WatchAPI.timers, payload: timerAnswer)],
+                                                complete: true))
+        XCTAssertEqual(LocalStore.fetch(localID: timerID, in: context)?.timerActivityRaw, EntityKind.feeding.rawValue)
+
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(600),
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        let feedingAnswer = try serverPayload(["id": 50, "child": 1, "start": "2023-11-14T22:13:20Z",
+                                               "end": "2023-11-14T22:23:20Z", "type": "breast milk", "method": "left breast"])
+        applier.apply(WatchAction(command: .finishTimer(timerID: timerID, recordID: recordID, record: .feeding(feeding))),
+                      direct: WatchDirectResult(records: [recordID: .init(path: WatchAPI.feedings, payload: feedingAnswer)],
+                                                deleted: [timerID], complete: true))
+
+        XCTAssertNil(LocalStore.fetch(localID: timerID, in: context))
+        XCTAssertEqual(LocalStore.fetch(localID: recordID, in: context)?.serverID, 50)
+        XCTAssertTrue(try mutations().isEmpty)
+    }
+
+    func testTimerStoppedOnTheServerButNotLoggedIsLoggedFromHere() throws {
+        let timerID = UUID(), recordID = UUID()
+        applier.apply(WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .sleep, start: t0)))
+        applier.apply(WatchAction(command: .finishTimer(timerID: timerID, recordID: recordID,
+                                                        record: .sleep(childID: 1, start: t0, end: t0.addingTimeInterval(60)))),
+                      direct: WatchDirectResult(deleted: [timerID], complete: false))
+
+        XCTAssertNil(LocalStore.fetch(localID: timerID, in: context))
+        let create = try XCTUnwrap(mutations().first { $0.localID == recordID })
+        XCTAssertEqual(create.op, .create)
+        XCTAssertFalse(create.isBlocked, "the watch stopped the timer itself; this is no duplicate")
+    }
+
+    func testAnUnpushedEditOnTheIPhoneWins() throws {
+        let pulled = try XCTUnwrap(LocalStore.upsertFromServer(
+            try serverPayload(["id": 40, "child": 1, "name": "Feeding", "start": "2023-11-14T22:13:20Z"]),
+            kind: .timer, in: context))
+        let edited = t0.addingTimeInterval(-300)
+        LocalRepository(context: context).setTimerStart(pulled, to: edited)
+        let answer = try serverPayload(["id": 40, "child": 1, "name": "Feeding", "start": "2023-11-14T22:13:50Z"])
+
+        applier.apply(WatchAction(command: .setTimerStart(timerID: pulled.localID, start: t0.addingTimeInterval(30))),
+                      direct: WatchDirectResult(records: [pulled.localID: .init(path: WatchAPI.timers, payload: answer)],
+                                                complete: true))
+        XCTAssertEqual(pulled.timestamp, edited)
+        XCTAssertEqual(try mutations().map(\.op), [.update])
+    }
+
     // MARK: Snapshot
 
     func testSnapshotCarriesTheLatestOfEachAndRunningTimers() throws {

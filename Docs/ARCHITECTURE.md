@@ -78,11 +78,22 @@ snapshot with the journal applied on top, so a tap shows at once with no iPhone 
 ```
 Watch screens ─► WatchStore (snapshot + journal, saved to the App Group)
                      │ WatchAction                        ▲ WatchSnapshot
+                     ├──► WatchServerClient ─► Baby Buddy REST API (when reachable)
                      ▼                                    │
                WatchConnectivity ───────────────► PhoneWatchConnector
                                                           │
                                      WatchActionApplier ─► LocalRepository ─► SyncEngine
 ```
+
+The watch writes to the server itself when it can. The iPhone hands it the server address, token
+and custom headers (`WatchCredentials`) in a queued transfer, never the application context, and
+the watch keeps them in its keychain. Each flush sends the journal to the server oldest first and
+stops at the first action that fails, so nothing goes out ahead of an action still waiting. Every
+action then goes to the iPhone as below. One the server already has carries what the server
+answered (`WatchDirectResult`): the iPhone stores those records as synced under the watch's IDs and
+queues nothing. Any other the iPhone queues and syncs, which is the fallback. An action handed to
+the iPhone without a result is never sent directly afterwards, unless its transfer can still be
+taken back from the system's queue, so the two paths never both send it.
 
 Each action is sent as a queued `transferUserInfo`, which the system delivers whenever the iPhone
 is next reachable, and, while it is reachable, as a message holding the whole unconfirmed journal,

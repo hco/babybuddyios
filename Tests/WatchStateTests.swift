@@ -186,6 +186,62 @@ final class WatchStateTests: XCTestCase {
         XCTAssertTrue(WatchAction(command: .discardTimer(timerID: UUID())).belongs(toServer: nil))
     }
 
+    // MARK: Sent to the server directly
+
+    func testServerRefPrefersWhatTheWatchSentAndForgetsDeletions() throws {
+        let timerID = UUID(), changeID = UUID()
+        let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: t0, serverID: 40)
+        let snap = snapshot(changes: [ChangeSummary(recordID: changeID, time: t0, wet: true, solid: false, serverID: 9)],
+                            timers: [timer])
+        XCTAssertEqual(WatchState.serverRef(for: timerID, snapshot: snap, direct: [:])?.id, 40)
+        XCTAssertEqual(WatchState.serverRef(for: changeID, snapshot: snap, direct: [:])?.path, WatchAPI.changes)
+
+        let mine = UUID()
+        let payload = try JSONSerialization.data(withJSONObject: ["id": 77, "child": 1])
+        let sent = WatchDirectResult(records: [mine: .init(path: WatchAPI.changes, payload: payload)], complete: true)
+        XCTAssertEqual(WatchState.serverRef(for: mine, snapshot: snap, direct: [UUID(): sent])?.id, 77)
+
+        let gone = WatchDirectResult(deleted: [timerID], complete: true)
+        XCTAssertNil(WatchState.serverRef(for: timerID, snapshot: snap, direct: [UUID(): gone]))
+        XCTAssertNil(WatchState.serverRef(for: UUID(), snapshot: snap, direct: [:]))
+    }
+
+    func testOnlyFullyDeliveredActionsStopWaiting() {
+        let a = WatchAction(command: .discardTimer(timerID: UUID()))
+        let b = WatchAction(command: .discardTimer(timerID: UUID()))
+        let c = WatchAction(command: .discardTimer(timerID: UUID()))
+        let direct = [a.id: WatchDirectResult(complete: true), b.id: WatchDirectResult(complete: false)]
+        XCTAssertEqual(WatchState.undelivered([a, b, c], direct: direct).map(\.id), [b.id, c.id])
+    }
+
+    func testCredentialsAndResultsSurviveTheTrip() throws {
+        let credentials = WatchCredentials(server: "https://a.example", baseURL: URL(string: "https://a.example")!,
+                                           token: "t", headers: [.init(name: "X-Gate", value: "v")])
+        let data = try WatchCoding.encoder.encode(credentials)
+        XCTAssertEqual(try WatchCoding.decoder.decode(WatchCredentials.self, from: data), credentials)
+
+        let result = WatchDirectResult(records: [UUID(): .init(path: WatchAPI.timers, payload: Data("{\"id\":3}".utf8))],
+                                       deleted: [UUID()], complete: false)
+        let encoded = try WatchCoding.encoder.encode([UUID(): result])
+        XCTAssertEqual(try WatchCoding.decoder.decode([UUID: WatchDirectResult].self, from: encoded).values.first, result)
+        XCTAssertEqual(result.records.values.first?.serverID, 3)
+    }
+
+    func testRequestBodiesMatchWhatTheAppSends() {
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(60),
+                                   type: "breast milk", method: "left breast", notes: "")
+        let (path, body) = WatchAPI.record(.feeding(feeding))
+        XCTAssertEqual(path, "feedings")
+        XCTAssertEqual(body["start"] as? String, APIDate.isoDateTime.string(from: t0))
+        XCTAssertNil(body["notes"], "empty notes are left out")
+        XCTAssertEqual(WatchAPI.timer(childID: 1, activity: .tummyTime, start: t0)["name"] as? String,
+                       TimerActivity.tummyTime.timerName)
+        XCTAssertEqual(EntityKind.tummyTime.path, WatchAPI.tummyTimes)
+        XCTAssertEqual(EntityKind.change.path, WatchAPI.changes)
+        XCTAssertEqual(EntityKind.timer.path, WatchAPI.timers)
+        XCTAssertEqual(EntityKind.sleep.path, WatchAPI.sleep)
+    }
+
     // MARK: Wire format
 
     func testActionsSurviveTheTrip() throws {

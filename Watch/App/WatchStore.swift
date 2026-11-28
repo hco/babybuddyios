@@ -21,7 +21,8 @@ final class WatchStore {
     var child: WatchChildState? { state.selectedChild }
     var hasSnapshot: Bool { state.snapshot != nil }
     var isSignedIn: Bool { state.snapshot?.signedIn ?? false }
-    var pendingCount: Int { state.pending.count }
+    /// Entries neither the server nor the iPhone has yet.
+    var pendingCount: Int { state.undelivered.count }
 
     func session(for timerID: UUID) -> BreastfeedingSession? { state.sessions[timerID] }
 
@@ -49,6 +50,7 @@ final class WatchStore {
         state.snapshot = snapshot
         let processed = Set(snapshot.processedActionIDs)
         state.journal.removeAll { processed.contains($0.id) }
+        state.pruneDeliveries()
         // A session whose timer is gone everywhere (logged or discarded) is over, and one whose
         // start was corrected elsewhere follows it, so the saved feeding uses that start.
         let timers = Dictionary(state.children.flatMap(\.timers).map { ($0.id, $0) },
@@ -155,6 +157,32 @@ final class WatchStore {
     func discard(timerID: UUID) {
         state.sessions[timerID] = nil
         enqueue(.discardTimer(timerID: timerID))
+    }
+
+    // MARK: Delivery bookkeeping (WatchConnector)
+
+    func recordDirect(_ result: WatchDirectResult, for actionID: UUID) {
+        state.direct[actionID] = result
+        persist()
+    }
+
+    func markTransferred(_ actionID: UUID, plain: Bool) {
+        state.transferred.insert(actionID)
+        if plain { state.plainTransfers.insert(actionID) } else { state.plainTransfers.remove(actionID) }
+        persist()
+    }
+
+    func markMessaged(plain ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        state.plainMessages.formUnion(ids)
+        persist()
+    }
+
+    /// A plain transfer was taken back from the system's queue.
+    func untransfer(_ actionID: UUID) {
+        state.transferred.remove(actionID)
+        state.plainTransfers.remove(actionID)
+        persist()
     }
 
     // MARK: Plumbing

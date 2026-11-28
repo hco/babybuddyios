@@ -13,6 +13,15 @@ struct WatchPersistedState: Codable, Equatable {
     var selectedChildID: Int?
     /// The side each child's last feeding from this watch ended on, by child ID.
     var lastSides: [Int: RememberedSide] = [:]
+    /// What each journal action already did on the server, by action ID.
+    var direct: [UUID: WatchDirectResult] = [:]
+    /// Actions handed to `transferUserInfo`, so a relaunch doesn't queue them again.
+    var transferred: Set<UUID> = []
+    /// Actions queued for the iPhone without a server result: the iPhone will send them. One still
+    /// waiting in the system's queue can be taken back and sent directly instead.
+    var plainTransfers: Set<UUID> = []
+    /// Actions the iPhone already got in a message without a server result. Never sent directly.
+    var plainMessages: Set<UUID> = []
 
     init() {}
 
@@ -25,6 +34,10 @@ struct WatchPersistedState: Codable, Equatable {
         sessions = (try? container.decodeIfPresent([UUID: BreastfeedingSession].self, forKey: .sessions)) ?? [:]
         selectedChildID = try? container.decodeIfPresent(Int.self, forKey: .selectedChildID)
         lastSides = (try? container.decodeIfPresent([Int: RememberedSide].self, forKey: .lastSides)) ?? [:]
+        direct = (try? container.decodeIfPresent([UUID: WatchDirectResult].self, forKey: .direct)) ?? [:]
+        transferred = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .transferred)) ?? []
+        plainTransfers = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .plainTransfers)) ?? []
+        plainMessages = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .plainMessages)) ?? []
     }
 
     var children: [WatchChildState] { WatchState.children(snapshot: snapshot, journal: journal) }
@@ -35,6 +48,23 @@ struct WatchPersistedState: Codable, Equatable {
     }
 
     var pending: [WatchAction] { WatchState.pending(journal, snapshot: snapshot) }
+
+    /// Pending actions the server doesn't have yet.
+    var undelivered: [WatchAction] { WatchState.undelivered(pending, direct: direct) }
+
+    /// Forget delivery bookkeeping for actions no longer in the journal.
+    mutating func pruneDeliveries() {
+        let ids = Set(journal.map(\.id))
+        direct = direct.filter { ids.contains($0.key) }
+        transferred.formIntersection(ids)
+        plainTransfers.formIntersection(ids)
+        plainMessages.formIntersection(ids)
+    }
+
+    /// Where the timer or record `localID` lives on the server, if this watch knows.
+    func serverRef(for localID: UUID) -> (path: String, id: Int)? {
+        WatchState.serverRef(for: localID, snapshot: snapshot, direct: direct)
+    }
 }
 
 enum WatchStateFile {

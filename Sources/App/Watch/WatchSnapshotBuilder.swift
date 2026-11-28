@@ -50,14 +50,14 @@ enum WatchSnapshotBuilder {
         let payload = entity.payloadObject
         return FeedingSummary(recordID: entity.localID, start: start, end: dates.end ?? start,
                               method: payload["method"] as? String ?? "",
-                              type: payload["type"] as? String ?? "")
+                              type: payload["type"] as? String ?? "", serverID: entity.serverID)
     }
 
     private static func change(_ entity: LocalEntity) -> ChangeSummary? {
         let payload = entity.payloadObject
         return ChangeSummary(recordID: entity.localID, time: entity.timestamp,
                              wet: payload["wet"] as? Bool ?? false,
-                             solid: payload["solid"] as? Bool ?? false)
+                             solid: payload["solid"] as? Bool ?? false, serverID: entity.serverID)
     }
 
     private static func timers(childID: Int, in context: ModelContext) -> [TimerSummary] {
@@ -73,7 +73,7 @@ enum WatchSnapshotBuilder {
                 return TimerSummary(id: timer.localID, childID: timer.childID,
                                     activity: activity.flatMap { WatchTimerActivity(rawValue: $0.rawValue) },
                                     name: name ?? activity?.displayName ?? String(localized: "Timer"),
-                                    start: timer.timestamp)
+                                    start: timer.timestamp, serverID: timer.serverID)
             }
     }
 }

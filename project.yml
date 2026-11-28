@@ -156,8 +156,8 @@ targets:
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.kurtisguy.BabyBuddy
 
-  # The Apple Watch app (CLAUDE.md, "Apple Watch"). It never talks to the server: it keeps a
-  # journal of what was done on the wrist and hands it to the iPhone over WatchConnectivity.
+  # The Apple Watch app (CLAUDE.md, "Apple Watch"). It keeps a journal of what was done on the
+  # wrist, sends it to the server itself when it can, and hands it to the iPhone either way.
   # Sources/WatchBridge is the shared vocabulary and also compiles into the iOS app.
   BabyBuddyWatch:
     type: application
