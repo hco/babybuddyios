@@ -74,7 +74,7 @@ final class DashboardTests: UITestCase {
         launch(largestText: true)
         let feedings = app.descendants(matching: .any)["today-feeding"]
         let sleep = app.descendants(matching: .any)["today-sleep"]
-        for _ in 0..<6 where !sleep.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        for _ in 0..<12 where !sleep.isHittable { app.scrollViews.firstMatch.swipeUp() }
         expect(sleep)
         XCTAssertEqual(sleep.frame.minX, feedings.frame.minX, accuracy: 1, "Sleep should sit under Feedings")
         XCTAssertGreaterThan(sleep.frame.minY, feedings.frame.maxY - 1, "Sleep should sit under Feedings")
@@ -170,5 +170,70 @@ final class DashboardTests: UITestCase {
         XCTAssertTrue(notNow.isHittable)
         tap(support)
         expect(app.staticTexts["Support Baby Buddy Companion"])
+    }
+
+    // MARK: One-tap logging
+
+    /// The count a Today tile shows, from its label ("Diapers, 3").
+    private func tileCount(_ prefix: String) -> Int {
+        Int(expect(element(labeled: prefix)).label.components(separatedBy: ", ").last ?? "") ?? -1
+    }
+
+    /// One tap on Wet logs a diaper. Another kind while the entry is still open changes that same
+    /// entry rather than logging a second, and Undo takes it back.
+    func testDiaperLogsInOneTapAndAnotherKindCorrectsIt() {
+        launch()
+        let before = tileCount("Diapers, ")
+
+        tap(app.buttons["Log wet diaper"])
+        expect(element(labeled: "Wet logged"))
+        XCTAssertEqual(tileCount("Diapers, "), before + 1)
+
+        tap(app.buttons["Change to solid"])
+        let corrected = expect(element(labeled: "Changed to solid"))
+        XCTAssertEqual(tileCount("Diapers, "), before + 1, "A correction is no second entry")
+        tap(app.buttons["Yellow"])
+        tap(app.buttons["10 min ago"])
+
+        tap(app.buttons["Undo diaper"])
+        expectGone(corrected)
+        XCTAssertEqual(tileCount("Diapers, "), before)
+    }
+
+    /// A tap on a side starts a breastfeeding, the other side right after fixes a wrong start, and
+    /// Done saves it, with a diaper from the same sheet.
+    func testBreastfeedingStartsOnASideAndDoneSavesIt() {
+        launch()
+        let feedings = tileCount("Feedings, ")
+        let diapers = tileCount("Diapers, ")
+
+        tap(app.buttons["Start left"])
+        expect(app.staticTexts["Left started"])
+        tap(app.buttons["Actually right"])
+        expect(app.staticTexts["Corrected to right"])
+        expect(app.buttons["Right, running"])
+
+        tap(app.buttons["Finish breastfeeding"])
+        expect(element(labeled: "Feeding saved"))
+        tap(app.buttons["saved-diaper-wet"])
+        expect(element(labeled: "Diaper: Wet"))
+        tap(app.buttons["OK"])
+
+        expect(app.buttons["Start left"])
+        XCTAssertEqual(tileCount("Feedings, "), feedings + 1)
+        XCTAssertEqual(tileCount("Diapers, "), diapers + 1)
+    }
+
+    /// Started before the tap: the start moves back and the running time with it.
+    func testBreastfeedingStartCanBeMovedEarlier() {
+        launch()
+        tap(app.buttons["Start right"])
+        let start = expect(app.buttons.labeled("Change start time, "))
+        let before = start.label
+        tap(start)
+        tap(app.buttons["5 min earlier"])
+        tap(app.buttons["Apply"])
+        expect(start, matching: NSPredicate { object, _ in (object as? XCUIElement)?.label != before },
+               timeout: 10, describedAs: "to show the earlier start")
     }
 }

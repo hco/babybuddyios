@@ -45,6 +45,14 @@ struct DashboardView: View {
     /// A convert deferred until the Stop sheet finishes dismissing, so the detail editor doesn't
     /// try to present while another sheet is still on screen.
     @State private var pendingConvert: ConvertRequest?
+    /// Sides of the breastfeedings started on Home (``HomeLog``).
+    @State private var breastfeedings = BreastfeedingSessions.shared
+    /// A breastfeeding just logged with Done, for the sheet that confirms it.
+    @State private var savedFeeding: SavedFeeding?
+    /// The running breastfeeding whose start is being fixed.
+    @State private var fixingStart: LocalEntity?
+    /// The last bottle, which "Log a bottle" opens a new feeding from.
+    @State private var bottleTemplate: LocalEntity?
 
     // MARK: Support nudge state
     //
@@ -176,6 +184,17 @@ struct DashboardView: View {
             .sheet(isPresented: $startingTimer) {
                 StartTimerSheet(childID: selectedChildID)
             }
+            .sheet(item: $bottleTemplate) { bottle in
+                EntityEditorView(kind: .feeding, childID: selectedChildID, template: bottle)
+            }
+            .sheet(item: $fixingStart) { timer in
+                if let session = breastfeedings[timer.localID] {
+                    BreastfeedingStartSheet(start: session.start) { moveBreastfeedingStart(timer, to: $0) }
+                }
+            }
+            .sheet(item: $savedFeeding) { saved in
+                FeedingSavedSheet(saved: saved) { Task { await sync.sync() } }
+            }
             .sheet(item: $convertRequest) { request in
                 EntityEditorView(kind: request.kind,
                                  childID: request.timer.childID ?? selectedChildID,
@@ -203,6 +222,8 @@ struct DashboardView: View {
             .onChange(of: router.convertTarget) { _, target in openConvert(target) }
             .onChange(of: router.openDayKind) { _, kind in openDay(kind) }
             .onChange(of: router.repeatDoseLocalID) { _, id in openRepeatDose(id) }
+            // A breastfeeding's sides are over once its timer stops running, wherever it stopped.
+            .onChange(of: runningTimerIDs) { _, running in breastfeedings.prune(keeping: running) }
             .onAppear {
                 // handle a deep link that arrived before this view existed
                 showTimer(router.openTimerLocalID)
@@ -275,10 +296,15 @@ struct DashboardView: View {
                         }
                     }
 
-                    if activeTimers.isEmpty {
+                    if !children.isEmpty { quickLogCards }
+
+                    // A breastfeeding started on Home has its own card above.
+                    let heroID = breastfeedingTimer?.timer.localID
+                    let others = activeTimers.filter { $0.localID != heroID }
+                    if others.isEmpty {
                         startTimerCard
                     } else {
-                        timerHeroes
+                        heroes(for: others)
                     }
 
                     let doses = waitingDoses
@@ -367,6 +393,7 @@ struct DashboardView: View {
     /// does a sick child: nobody should be asked for a tip over a fever.
     private var isBusy: Bool {
         addKind != nil || editing != nil || startingTimer || quickAddOpen || showAllActivities
+            || savedFeeding != nil || fixingStart != nil || bottleTemplate != nil
             || pendingAddKind != nil || stoppingTimer != nil || convertRequest != nil
             || pendingConvert != nil || showingSupporter || router.showSupporter
             || inlineNudge != .none || milestoneAsk != nil
@@ -528,10 +555,101 @@ struct DashboardView: View {
 
     // MARK: Active timer
 
-    private var timerHeroes: some View {
+    private var timerHeroes: some View { heroes(for: activeTimers) }
+
+    private func heroes(for timers: [LocalEntity]) -> some View {
         VStack(spacing: 12) {
-            ForEach(activeTimers) { timerHero($0) }
+            ForEach(timers) { timerHero($0) }
         }
+    }
+
+    // MARK: One-tap logging
+
+    /// Breastfeeding by side and diapers by kind, each a tap from Home (``HomeLog``).
+    @ViewBuilder private var quickLogCards: some View {
+        if let running = breastfeedingTimer {
+            BreastfeedingHero(
+                session: running.session,
+                onChange: { breastfeedings[running.timer.localID] = $0 },
+                onEditStart: { fixingStart = running.timer },
+                onRestart: { restartBreastfeeding(running.timer, session: running.session) },
+                onDone: { finishBreastfeeding(running.timer, session: running.session) })
+                .accessibilityIdentifier("breastfeeding-running")
+        } else if !hasRunningFeedingTimer {
+            // A feeding timer started elsewhere has no sides: it keeps its own card and Stop.
+            let last = lastFeeding
+            let lastSide = last.flatMap {
+                HomeLog.lastSide(method: $0.payloadObject["method"] as? String, recordID: $0.localID,
+                                 remembered: breastfeedings.lastSides[selectedChildID])
+            }
+            BreastfeedingStartCard(
+                lastFeeding: last, lastSide: lastSide, suggested: lastSide?.other,
+                onStart: startBreastfeeding,
+                onBottle: {
+                    if let bottle = lastBottle { bottleTemplate = bottle } else { addKind = .feeding }
+                })
+                .accessibilityIdentifier("breastfeeding-start")
+        }
+        DiaperQuickCard(
+            childID: selectedChildID,
+            lastChange: childEntities.first { $0.kind == .change },
+            onDetails: { editing = $0 },
+            onChange: { Task { await sync.sync() } })
+            .accessibilityIdentifier("diaper-quick")
+    }
+
+    /// Start a breastfeeding on `side` now: a feeding timer, with its sides kept here.
+    private func startBreastfeeding(_ side: BreastSide) {
+        let start = Date.now
+        let payload: [String: Any] = [
+            "child": selectedChildID,
+            "start": APIDate.isoDateTime.string(from: start),
+            "name": TimerActivity.feeding.timerName,
+        ]
+        guard let timer = LocalRepository(context: context).create(kind: .timer, payload: payload,
+                                                                    timerActivity: .feeding) else { return }
+        breastfeedings[timer.localID] = BreastfeedingSession(timerID: timer.localID, side: side, start: start)
+        Analytics.timerStarted(activity: TimerActivity.feeding.rawValue, source: .app)
+        Task { await sync.sync() }
+        Task { await liveActivity.reconcile() }
+    }
+
+    /// Done: log the feeding with its sides and show what was saved.
+    private func finishBreastfeeding(_ timer: LocalEntity, session: BreastfeedingSession) {
+        let end = Date.now
+        let childID = timer.childID ?? selectedChildID
+        let payload = HomeLog.feedingPayload(childID: childID, session: session, end: end)
+        guard let record = LocalRepository(context: context).convertTimer(timer, to: .feeding, payload: payload)
+        else { return }
+        // The sheet below confirms it, with its own Undo.
+        UndoToastCenter.shared.dismiss(localID: record.localID)
+        breastfeedings[session.timerID] = nil
+        breastfeedings.remember(session.side(at: end), record: record.localID, child: childID)
+        Analytics.timerStopped(activity: TimerActivity.feeding.rawValue, source: .app)
+        Task { await sync.sync() }
+        Task { await liveActivity.reconcile() }
+        savedFeeding = SavedFeeding(recordID: record.localID, childID: childID, session: session, end: end)
+    }
+
+    /// Not latched yet: start over on the same side from now.
+    private func restartBreastfeeding(_ timer: LocalEntity, session: BreastfeedingSession) {
+        let now = Date.now
+        var session = session
+        session.restart(at: now)
+        breastfeedings[timer.localID] = session
+        LocalRepository(context: context).setTimerStart(timer, to: now)
+        Task { await sync.sync() }
+        Task { await liveActivity.reconcile() }
+    }
+
+    /// Started earlier than the tap: move the timer's start, and the sides with it.
+    private func moveBreastfeedingStart(_ timer: LocalEntity, to start: Date) {
+        guard var session = breastfeedings[timer.localID] else { return }
+        session.moveStart(to: start)
+        breastfeedings[timer.localID] = session
+        LocalRepository(context: context).setTimerStart(timer, to: start)
+        Task { await sync.sync() }
+        Task { await liveActivity.reconcile() }
     }
 
     private func timerHero(_ timer: LocalEntity) -> some View {
@@ -886,6 +1004,35 @@ struct DashboardView: View {
             .compactMap { dose in MedicationReminderPolicy.nextDose(after: dose).map { (dose, $0) } }
             .filter { $0.next > .now }
             .sorted { $0.next < $1.next }
+    }
+
+    /// The selected child's running feeding timer that has sides kept here, with its sides.
+    private var breastfeedingTimer: (timer: LocalEntity, session: BreastfeedingSession)? {
+        for timer in activeTimers where timer.isRunningTimer {
+            if let session = breastfeedings[timer.localID] { return (timer, session) }
+        }
+        return nil
+    }
+
+    /// Whether the selected child has any feeding timer running, with sides or without.
+    private var hasRunningFeedingTimer: Bool {
+        activeTimers.contains { $0.isRunningTimer && TimerActivity(timer: $0) == .feeding }
+    }
+
+    /// Every running timer, for forgetting the sides of one that stopped.
+    private var runningTimerIDs: Set<UUID> { Set(timers.filter(\.isRunningTimer).map(\.localID)) }
+
+    /// The child's newest feeding, by when it ended.
+    private var lastFeeding: LocalEntity? {
+        childEntities.filter { $0.kind == .feeding }
+            .max { ($0.startEndDates.end ?? $0.timestamp) < ($1.startEndDates.end ?? $1.timestamp) }
+    }
+
+    /// The child's newest bottle feeding.
+    private var lastBottle: LocalEntity? {
+        childEntities.first {
+            $0.kind == .feeding && ($0.payloadObject["method"] as? String) == FeedingMethod.bottle.rawValue
+        }
     }
 
     /// Running timers, and stopped ones not yet logged or discarded (whose DELETE may be queued).
