@@ -21,6 +21,9 @@ struct WatchChildState: Equatable, Identifiable {
 struct RememberedSide: Codable, Equatable, Hashable {
     var recordID: UUID
     var side: BreastSide
+    /// The time spent on ``side`` in that feeding, for one that switched sides. A one-sided
+    /// feeding needs none: its whole length was on that side.
+    var duration: TimeInterval? = nil
 }
 
 enum WatchState {
@@ -142,6 +145,17 @@ enum WatchState {
         guard let feeding else { return nil }
         if let remembered, remembered.recordID == feeding.recordID { return remembered.side }
         return feeding.feedingMethod?.side
+    }
+
+    /// How long the last feeding spent on its last side: what this watch remembers for that very
+    /// feeding, else the whole feeding when its method names one side. `nil` when unknown.
+    static func lastSideDuration(of feeding: FeedingSummary?, remembered: RememberedSide?) -> TimeInterval? {
+        guard let feeding else { return nil }
+        if let remembered, remembered.recordID == feeding.recordID, let duration = remembered.duration {
+            return duration
+        }
+        guard feeding.feedingMethod?.side != nil else { return nil }
+        return max(0, feeding.end.timeIntervalSince(feeding.start))
     }
 }
 

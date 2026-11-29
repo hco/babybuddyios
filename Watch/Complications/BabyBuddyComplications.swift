@@ -18,6 +18,8 @@ struct ComplicationEntry: TimelineEntry {
     let date: Date
     let child: WatchChildState?
     let lastSide: BreastSide?
+    /// How long the last feeding spent on ``lastSide``, when known.
+    var lastSideDuration: TimeInterval? = nil
     /// The side of the running feeding, when the watch knows it.
     let runningSide: BreastSide?
 
@@ -42,9 +44,12 @@ struct ComplicationProvider: TimelineProvider {
 
     private func entry(at date: Date, state: WatchPersistedState) -> ComplicationEntry {
         let child = state.selectedChild
-        let lastSide = child.flatMap { WatchState.lastSide(of: $0.lastFeeding, remembered: state.lastSides[$0.id]) }
+        let remembered = child.flatMap { state.lastSides[$0.id] }
+        let lastSide = child.flatMap { WatchState.lastSide(of: $0.lastFeeding, remembered: remembered) }
+        let lastSideDuration = child.flatMap { WatchState.lastSideDuration(of: $0.lastFeeding, remembered: remembered) }
         let runningSide = child?.feedingTimer.flatMap { state.sessions[$0.id]?.side(at: date) }
-        return ComplicationEntry(date: date, child: child, lastSide: lastSide, runningSide: runningSide)
+        return ComplicationEntry(date: date, child: child, lastSide: lastSide, lastSideDuration: lastSideDuration,
+                                 runningSide: runningSide)
     }
 }
 
@@ -145,6 +150,13 @@ struct FeedingComplicationView: View {
         }
     }
 
+    /// "Last side: Left · 12 min", or without the time when it isn't known.
+    private func lastSideLine(_ side: BreastSide) -> String {
+        let name = String(localized: "Last side: \(WatchFormat.sideName(side))")
+        guard let duration = entry.lastSideDuration else { return name }
+        return "\(name) · \(WatchFormat.minutes(duration))"
+    }
+
     @ViewBuilder
     private var rectangularLines: some View {
         if let timer {
@@ -157,7 +169,9 @@ struct FeedingComplicationView: View {
         } else if let last {
             Text(WatchFormat.age(since: last.end, now: entry.date)).font(.body)
             if let side = entry.lastSide {
-                Text(String(localized: "Last side: \(WatchFormat.sideName(side))")).font(.footnote).foregroundStyle(.secondary)
+                Text(verbatim: lastSideLine(side))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
         } else {
             Text("Tap to start").font(.footnote).foregroundStyle(.secondary)

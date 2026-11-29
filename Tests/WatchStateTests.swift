@@ -107,6 +107,36 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(WatchState.lastSide(of: right, remembered: RememberedSide(recordID: both.recordID, side: .left)), .right)
     }
 
+    func testLastSideDurationOfAOneSidedFeedingIsTheWholeFeeding() {
+        let left = FeedingSummary(recordID: UUID(), start: t0, end: t0.addingTimeInterval(720),
+                                  method: "left breast", type: "breast milk")
+        XCTAssertEqual(WatchState.lastSideDuration(of: left, remembered: nil), 720)
+    }
+
+    func testLastSideDurationOfASwitchedFeedingIsWhatTheWatchRemembered() {
+        let both = FeedingSummary(recordID: UUID(), start: t0, end: t0.addingTimeInterval(900),
+                                  method: "both breasts", type: "breast milk")
+        XCTAssertNil(WatchState.lastSideDuration(of: both, remembered: nil))
+        let remembered = RememberedSide(recordID: both.recordID, side: .right, duration: 360)
+        XCTAssertEqual(WatchState.lastSideDuration(of: both, remembered: remembered), 360)
+        // A memory of another feeding doesn't apply.
+        let other = RememberedSide(recordID: UUID(), side: .right, duration: 360)
+        XCTAssertNil(WatchState.lastSideDuration(of: both, remembered: other))
+    }
+
+    func testLastSideDurationIsUnknownForABottle() {
+        let bottle = FeedingSummary(recordID: UUID(), start: t0, end: t0.addingTimeInterval(600),
+                                    method: "bottle", type: "formula")
+        XCTAssertNil(WatchState.lastSideDuration(of: bottle, remembered: nil))
+    }
+
+    func testARememberedSideFromBeforeDurationsDecodes() throws {
+        let id = UUID()
+        let old = Data(#"{"recordID":"\#(id.uuidString)","side":"left"}"#.utf8)
+        let decoded = try WatchCoding.decoder.decode(RememberedSide.self, from: old)
+        XCTAssertEqual(decoded, RememberedSide(recordID: id, side: .left))
+    }
+
     // MARK: Breastfeeding session
 
     func testOneSideIsThatSide() {
