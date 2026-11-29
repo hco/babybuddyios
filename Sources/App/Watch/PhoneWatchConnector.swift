@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 import UIKit
 import WatchConnectivity
@@ -16,6 +17,8 @@ import WatchConnectivity
 /// so an action is only ever applied after the ones before it. ``ProcessedLog`` drops repeats.
 @MainActor
 final class PhoneWatchConnector: NSObject {
+    nonisolated static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "BabyBuddy", category: "watch")
+
     private let container: ModelContainer
     private let processed = ProcessedLog()
     private var lastSent: WatchSnapshot?
@@ -49,8 +52,19 @@ final class PhoneWatchConnector: NSObject {
 
     /// Send the watch the current state, if it differs from what it last got, and the credentials
     /// if they changed. Cheap to call.
-    func pushSnapshot() {
-        guard watchIsThere, let session else { return }
+    ///
+    /// `force` sends both even when unchanged, and even while the session says no watch app is
+    /// installed: the watch just asked, so it is there, whatever the session still believes.
+    func pushSnapshot(force: Bool = false) {
+        guard let session else { return }
+        guard force || watchIsThere else {
+            Self.log.debug("Snapshot not sent: activated \(session.activationState == .activated), paired \(session.isPaired), watch app installed \(session.isWatchAppInstalled)")
+            return
+        }
+        if force {
+            lastSent = nil
+            lastSentCredentials = nil
+        }
         pushCredentials()
         let snapshot = makeSnapshot()
         if let lastSent, lastSent.sameContent(as: snapshot) { return }
@@ -58,8 +72,10 @@ final class PhoneWatchConnector: NSObject {
         do {
             try session.updateApplicationContext([WatchWire.snapshot: data])
             lastSent = snapshot
+            Self.log.info("Snapshot sent: \(snapshot.children.count) children, signed in \(snapshot.signedIn)")
         } catch {
             // Not delivered; the next change tries again.
+            Self.log.error("Snapshot not delivered: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -160,6 +176,7 @@ final class PhoneWatchConnector: NSObject {
 extension PhoneWatchConnector: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
+        Self.log.info("Session activated: state \(activationState.rawValue), paired \(session.isPaired), watch app installed \(session.isWatchAppInstalled), error \(error?.localizedDescription ?? "none", privacy: .public)")
         Task { @MainActor in self.pushSnapshot() }
     }
 
@@ -171,6 +188,7 @@ extension PhoneWatchConnector: WCSessionDelegate {
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
+        Self.log.info("Watch state changed: paired \(session.isPaired), watch app installed \(session.isWatchAppInstalled)")
         Task { @MainActor in
             self.lastSent = nil
             self.lastSentCredentials = nil
@@ -179,6 +197,11 @@ extension PhoneWatchConnector: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+        if WatchSnapshotRequest.isRequest(userInfo) {
+            Self.log.info("The watch asked for a snapshot")
+            Task { @MainActor in self.pushSnapshot(force: true) }
+            return
+        }
         guard let data = userInfo[WatchWire.action] as? Data,
               let action = try? WatchCoding.decoder.decode(WatchAction.self, from: data) else { return }
         let result = (userInfo[WatchWire.direct] as? Data)

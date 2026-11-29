@@ -143,6 +143,8 @@ struct BabyBuddyApp: App {
                 // Sync the Live Activity to the current running timer — covers timers started or
                 // stopped from the widget/Siri, whose extension-process intents can't touch it.
                 Task { await liveActivity.reconcile() }
+                // Opening the app is what the watch asks for while it has nothing to show.
+                watch.pushSnapshot()
             case .background:
                 lock.didEnterBackground()
                 scheduleBackgroundSync()

@@ -1465,6 +1465,29 @@
         }
       }
     },
+    "Still nothing? Restart your Apple Watch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still nothing? Restart your Apple Watch."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer noch nichts? Starte deine Apple Watch neu."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda nada? Reinicie seu Apple Watch."
+          }
+        }
+      }
+    },
     "Stop and save": {
       "extractionState": "manual",
       "localizations": {
@@ -1714,6 +1737,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tempo desde a última mamada. Toque para começar a próxima."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try Again"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentar novamente"
           }
         }
       }

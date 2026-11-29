@@ -141,6 +141,17 @@ struct EmptyStateView: View {
                 Text(message)
                     .font(.footnote)
                     .multilineTextAlignment(.center)
+                if !store.hasSnapshot {
+                    // Right after a first install WatchConnectivity can stay silent; asking again
+                    // queues a fresh request, and a restart of the watch clears what's stuck.
+                    Button("Try Again") { store.connector?.flush() }
+                        .buttonStyle(.bordered)
+                        .tint(WatchTheme.brand)
+                    Text("Still nothing? Restart your Apple Watch.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
             }
         }
     }
