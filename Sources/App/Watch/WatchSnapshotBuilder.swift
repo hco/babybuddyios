@@ -2,12 +2,14 @@ import Foundation
 import SwiftData
 
 /// Builds the ``WatchSnapshot`` the iPhone sends to the watch from the local store: each child,
-/// their last few feedings and diaper changes, and their running timers.
+/// their last feedings and diaper changes, and their running timers.
 @MainActor
 enum WatchSnapshotBuilder {
-    /// How many feedings and changes per child. More than one, so a record undone on the watch
-    /// can fall back to the one before it until the next snapshot.
+    /// How many changes per child. More than one, so a record undone on the watch can fall back to
+    /// the one before it until the next snapshot.
     static let recentLimit = 3
+    /// How many feedings per child: what the watch's feeding history lists.
+    static let feedingLimit = 10
 
     static func build(context: ModelContext, server: String? = nil, signedIn: Bool, lastServerSync: Date?,
                       selectedChildID: Int?, processed: [UUID], now: Date = .now) -> WatchSnapshot {
@@ -21,8 +23,10 @@ enum WatchSnapshotBuilder {
                 guard let id = record.serverID else { return nil }
                 return WatchSnapshot.Child(
                     id: id, name: ChildStatus.firstName(record),
-                    feedings: Self.recent(.feeding, childID: id, in: context).compactMap { Self.feeding($0) },
-                    changes: Self.recent(.change, childID: id, in: context).compactMap { Self.change($0) },
+                    feedings: Self.recent(.feeding, childID: id, limit: feedingLimit, in: context)
+                        .compactMap { Self.feeding($0) },
+                    changes: Self.recent(.change, childID: id, limit: recentLimit, in: context)
+                        .compactMap { Self.change($0) },
                     timers: Self.timers(childID: id, in: context))
             }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -32,7 +36,8 @@ enum WatchSnapshotBuilder {
                              processedActionIDs: processed)
     }
 
-    private static func recent(_ kind: EntityKind, childID: Int, in context: ModelContext) -> [LocalEntity] {
+    private static func recent(_ kind: EntityKind, childID: Int, limit: Int,
+                               in context: ModelContext) -> [LocalEntity] {
         let kindRaw = kind.rawValue
         let deleted = SyncState.pendingDelete.rawValue
         var descriptor = FetchDescriptor<LocalEntity>(
@@ -40,7 +45,7 @@ enum WatchSnapshotBuilder {
                 $0.kindRaw == kindRaw && $0.childID == childID && $0.syncStateRaw != deleted
             },
             sortBy: [SortDescriptor(\.timestamp, order: .reverse)])
-        descriptor.fetchLimit = recentLimit
+        descriptor.fetchLimit = limit
         return (try? context.fetch(descriptor)) ?? []
     }
 
@@ -48,10 +53,30 @@ enum WatchSnapshotBuilder {
         let dates = entity.startEndDates
         guard let start = dates.start else { return nil }
         let payload = entity.payloadObject
-        return FeedingSummary(recordID: entity.localID, start: start, end: dates.end ?? start,
-                              method: payload["method"] as? String ?? "",
-                              type: payload["type"] as? String ?? "", serverID: entity.serverID)
+        let method = payload["method"] as? String ?? ""
+        var summary = FeedingSummary(recordID: entity.localID, start: start, end: dates.end ?? start,
+                                     method: method, type: payload["type"] as? String ?? "",
+                                     serverID: entity.serverID)
+        if method == WatchFeedingMethod.bothBreasts.rawValue, let notes = payload["notes"] as? String,
+           let minutes = SideNotes.minutes(in: notes, names: sideNames) {
+            summary.leftMinutes = minutes[.left]
+            summary.rightMinutes = minutes[.right]
+        }
+        return summary
     }
+
+    /// "Left" and "Right" in every language this app has, so notes the watch or the iPhone wrote
+    /// in another language than the current one still read.
+    static let sideNames: [BreastSide: [String]] = {
+        var names: [BreastSide: [String]] = [.left: ["Left"], .right: ["Right"]]
+        for language in Bundle.main.localizations {
+            guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+                  let bundle = Bundle(path: path) else { continue }
+            names[.left, default: []].append(bundle.localizedString(forKey: "Left", value: nil, table: nil))
+            names[.right, default: []].append(bundle.localizedString(forKey: "Right", value: nil, table: nil))
+        }
+        return names
+    }()
 
     private static func change(_ entity: LocalEntity) -> ChangeSummary? {
         let payload = entity.payloadObject

@@ -54,6 +54,29 @@ enum WatchFormat {
         return String(localized: "\(text) ago")
     }
 
+    /// When a feeding in the history started: "14:20" today, "Sat 23:10" before.
+    static func historyTime(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(.dateTime.hour().minute()) }
+        return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+
+    /// The sides of a feeding in the history: "L 10 · R 8 min", "Left", "Both sides", "Bottle".
+    static func historySides(_ feeding: FeedingSummary) -> String {
+        if let left = feeding.leftMinutes, let right = feeding.rightMinutes {
+            return String(localized: "\(sideLetter(.left)) \(left) · \(sideLetter(.right)) \(right) min")
+        }
+        return methodName(feeding.feedingMethod) ?? ""
+    }
+
+    /// "2 hours, 30 minutes after the previous feeding", for VoiceOver.
+    static func gapDescription(from previous: Date, to date: Date) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = [.hour, .minute]
+        let text = formatter.string(from: max(0, date.timeIntervalSince(previous))) ?? ""
+        return String(localized: "\(text) after the previous feeding")
+    }
+
     /// "2:10" (hours and minutes) for the small complications. "0:05" for five minutes.
     static func compactAge(since date: Date, now: Date = .now) -> String {
         let minutes = max(0, Int(now.timeIntervalSince(date) / 60))

@@ -46,6 +46,11 @@ struct HomeView: View {
                                detail: changeDetail(child, now: context.date)) {
                         router.path.append(.diaper)
                     }
+                    Button { router.path.append(.feedingHistory) } label: {
+                        Label("Feedings", systemImage: "list.bullet")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                     StatusFooter(now: context.date)
                 }
             }

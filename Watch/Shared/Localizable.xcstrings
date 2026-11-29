@@ -24,6 +24,52 @@
         }
       }
     },
+    "%@ %lld · %@ %lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %lld · %@ %lld min"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld · %3$@ %4$lld Min."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$lld · %3$@ %4$lld min"
+          }
+        }
+      }
+    },
+    "%@ after the previous feeding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ after the previous feeding"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nach der vorherigen Mahlzeit"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ depois da mamada anterior"
+          }
+        }
+      }
+    },
     "%@ ago": {
       "extractionState": "manual",
       "localizations": {
@@ -769,6 +815,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mamada salva"
+          }
+        }
+      }
+    },
+    "Feedings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedings"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mahlzeiten"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mamadas"
           }
         }
       }
