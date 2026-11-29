@@ -19,7 +19,8 @@ enum WatchWire {
     static let action = "action"
     /// Every unconfirmed ``WatchAction`` in order, in a `sendMessage` while the iPhone is reachable.
     static let actions = "actions"
-    /// A `sendMessage` asking for the current ``WatchSnapshot`` (value: `true`).
+    /// Asks for the current ``WatchSnapshot`` (value: `true`): in a `sendMessage`, and in a queued
+    /// `transferUserInfo` while the watch has none (``WatchSnapshotRequest``).
     static let hello = "hello"
     /// A ``WatchSnapshot``, in the application context and in message replies.
     static let snapshot = "snapshot"
@@ -29,6 +30,27 @@ enum WatchWire {
     static let credentials = "credentials"
     /// A message asking the iPhone to pull now: the watch just wrote to the server itself.
     static let pull = "pull"
+}
+
+/// The queued request a watch with no snapshot sends the iPhone.
+///
+/// A message only reaches the iPhone while it is reachable, and the application context only
+/// arrives once the iPhone pushes one, which it skips while it believes no watch app is installed.
+/// Right after a first install both can stay silent until the watch restarts. A queued transfer is
+/// kept by the system and delivered the next time the iPhone app runs, even if the watch app has
+/// closed by then, and the iPhone answers with the snapshot.
+enum WatchSnapshotRequest {
+    static var userInfo: [String: Any] { [WatchWire.hello: true] }
+
+    /// Whether a received or queued `transferUserInfo` is this request rather than an action.
+    static func isRequest(_ userInfo: [String: Any]) -> Bool {
+        userInfo[WatchWire.hello] != nil && userInfo[WatchWire.action] == nil
+    }
+
+    /// Whether to queue a request: the watch has no snapshot and none is queued yet.
+    static func shouldQueue(hasSnapshot: Bool, queued: [[String: Any]]) -> Bool {
+        !hasSnapshot && !queued.contains(where: isRequest)
+    }
 }
 
 enum WatchCoding {

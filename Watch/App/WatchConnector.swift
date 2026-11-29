@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import WatchConnectivity
 
 /// Gets the watch's actions to the server: straight there when it can, through the iPhone when
@@ -13,6 +14,8 @@ import WatchConnectivity
 /// already has travels with its result, so the iPhone only records it; any other the iPhone sends.
 @MainActor
 final class WatchConnector: NSObject {
+    nonisolated static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "BabyBuddyWatch", category: "watch")
+
     private let store: WatchStore
     private var isFlushing = false
     private var flushAgain = false
@@ -83,7 +86,17 @@ final class WatchConnector: NSObject {
     // MARK: Through the iPhone
 
     private func relay() {
-        guard session.activationState == .activated else { return }
+        guard session.activationState == .activated else {
+            Self.log.info("Not relaying: session state \(self.session.activationState.rawValue)")
+            // An activation that never completed: try again. Its completion flushes.
+            if session.activationState == .notActivated { session.activate() }
+            return
+        }
+        if WatchSnapshotRequest.shouldQueue(hasSnapshot: store.hasSnapshot,
+                                            queued: session.outstandingUserInfoTransfers.map(\.userInfo)) {
+            session.transferUserInfo(WatchSnapshotRequest.userInfo)
+            Self.log.info("No snapshot yet: queued a request, iPhone reachable \(self.session.isReachable)")
+        }
         let pending = store.state.pending
         let queued = Set(session.outstandingUserInfoTransfers.compactMap(Self.actionID))
         for action in pending where !queued.contains(action.id) && !store.state.transferred.contains(action.id) {
@@ -129,8 +142,9 @@ final class WatchConnector: NSObject {
                 if let credentials { self.take(credentials) }
                 if let snapshot { self.store.adopt(snapshot) }
             }
-        }, errorHandler: { @Sendable _ in
+        }, errorHandler: { @Sendable error in
             // Not reachable after all; the queued transfers still go.
+            Self.log.error("Message to the iPhone failed: \(error.localizedDescription, privacy: .public)")
         })
     }
 
@@ -162,6 +176,7 @@ final class WatchConnector: NSObject {
 extension WatchConnector: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
+        Self.log.info("Session activated: state \(activationState.rawValue), iPhone app installed \(session.isCompanionAppInstalled), reachable \(session.isReachable), error \(error?.localizedDescription ?? "none", privacy: .public)")
         let snapshot = Self.snapshot(from: session.receivedApplicationContext)
         Task { @MainActor in
             if let snapshot { self.store.adopt(snapshot) }
@@ -171,6 +186,7 @@ extension WatchConnector: WCSessionDelegate {
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         guard let snapshot = Self.snapshot(from: applicationContext) else { return }
+        Self.log.info("Snapshot received: \(snapshot.children.count) children, signed in \(snapshot.signedIn)")
         Task { @MainActor in self.store.adopt(snapshot) }
     }
 
@@ -187,6 +203,7 @@ extension WatchConnector: WCSessionDelegate {
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        Self.log.info("iPhone reachable: \(session.isReachable)")
         guard session.isReachable else { return }
         Task { @MainActor in self.flush() }
     }
