@@ -65,6 +65,16 @@ struct WatchServerClient {
                     return WatchDirectResult(deleted: [timerID], complete: false)
                 }
 
+            case let .logRecord(recordID, record):
+                let (path, body) = WatchAPI.record(record)
+                let answer = try await send("POST", path, body: body)
+                return WatchDirectResult(records: [recordID: .init(path: path, payload: answer)], complete: true)
+
+            case let .setRecordTimes(recordID, start, end):
+                guard let record = target else { return nil }
+                let answer = try await send("PATCH", record.path, id: record.id, body: WatchAPI.times(start: start, end: end))
+                return WatchDirectResult(records: [recordID: .init(path: record.path, payload: answer)], complete: true)
+
             case let .discardTimer(timerID):
                 guard let timer = target else { return nil }
                 try await deleteIfThere(timer)

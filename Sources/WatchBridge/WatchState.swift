@@ -78,6 +78,22 @@ enum WatchState {
                                                           type: feeding.type))
                     }
                 }
+            case let .logRecord(recordID, record):
+                if case let .feeding(feeding) = record {
+                    update(child: feeding.childID) {
+                        guard !$0.feedings.contains(where: { $0.recordID == recordID }) else { return }
+                        $0.feedings.append(FeedingSummary(recordID: recordID, start: feeding.start,
+                                                          end: feeding.end, method: feeding.method,
+                                                          type: feeding.type))
+                    }
+                }
+            case let .setRecordTimes(recordID, start, end):
+                for index in children.indices {
+                    for f in children[index].feedings.indices where children[index].feedings[f].recordID == recordID {
+                        if let start { children[index].feedings[f].start = start }
+                        if let end { children[index].feedings[f].end = end }
+                    }
+                }
             case let .discardTimer(timerID):
                 removeTimer(timerID)
             case let .deleteRecord(recordID):

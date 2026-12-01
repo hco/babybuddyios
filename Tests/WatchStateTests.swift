@@ -59,6 +59,47 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(child.lastFeeding?.feedingMethod, .leftBreast)
     }
 
+    func testPendingLogRecordShowsAsLatestFeeding() {
+        let older = FeedingSummary(recordID: UUID(), start: t0.addingTimeInterval(-3600),
+                                   end: t0.addingTimeInterval(-3000), method: "left breast", type: "breast milk")
+        let recordID = UUID()
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(480),
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        let log = WatchAction(command: .logRecord(recordID: recordID, record: .feeding(feeding)))
+        let child = WatchState.children(snapshot: snapshot(feedings: [older]), journal: [log])[0]
+        XCTAssertEqual(child.lastFeeding?.recordID, recordID)
+        XCTAssertEqual(child.feedings.count, 2)
+
+        let again = WatchState.children(snapshot: snapshot(feedings: [older]), journal: [log, log])[0]
+        XCTAssertEqual(again.feedings.count, 2, "a repeat adds nothing")
+
+        let moved = WatchAction(command: .setRecordTimes(recordID: recordID, start: nil,
+                                                         end: t0.addingTimeInterval(600)))
+        let updated = WatchState.children(snapshot: snapshot(feedings: [older]), journal: [log, moved])[0]
+        XCTAssertEqual(updated.lastFeeding?.end, t0.addingTimeInterval(600))
+        XCTAssertEqual(updated.lastFeeding?.start, t0)
+
+        let earlier = WatchAction(command: .setRecordTimes(recordID: recordID, start: t0.addingTimeInterval(-30), end: nil))
+        let restarted = WatchState.children(snapshot: snapshot(feedings: [older]), journal: [log, earlier])[0]
+        XCTAssertEqual(restarted.lastFeeding?.start, t0.addingTimeInterval(-30))
+        XCTAssertEqual(restarted.lastFeeding?.end, t0.addingTimeInterval(480))
+    }
+
+    func testPendingSwitchKeepsSegments() {
+        let timerID = UUID(), recordID = UUID()
+        let switchAt = t0.addingTimeInterval(8 * 60)
+        let feeding = WatchFeeding(childID: 1, start: t0, end: switchAt,
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        let journal = [
+            WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)),
+            WatchAction(command: .logRecord(recordID: recordID, record: .feeding(feeding))),
+            WatchAction(command: .setTimerStart(timerID: timerID, start: switchAt)),
+        ]
+        let child = WatchState.children(snapshot: snapshot(), journal: journal)[0]
+        XCTAssertEqual(child.lastFeeding?.recordID, recordID)
+        XCTAssertEqual(child.feedingTimer?.start, switchAt)
+    }
+
     func testMovedStartAppliesToTheRunningTimer() {
         let timerID = UUID()
         let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: t0)
@@ -288,6 +329,29 @@ final class WatchStateTests: XCTestCase {
         ]
         let data = try WatchCoding.encoder.encode(actions)
         XCTAssertEqual(try WatchCoding.decoder.decode([WatchAction].self, from: data), actions)
+    }
+
+    func testCommandsDecodeAndRoundTrip() throws {
+        let feeding = WatchFeeding(childID: 1, start: t0, end: t0.addingTimeInterval(480),
+                                   type: "breast milk", method: "left breast", notes: nil)
+        let recordID = UUID()
+        let commands: [WatchAction.Command] = [
+            .logRecord(recordID: recordID, record: .feeding(feeding)),
+            .setRecordTimes(recordID: recordID, start: t0, end: nil),
+            .setRecordTimes(recordID: recordID, start: nil, end: t0),
+        ]
+        for command in commands {
+            let action = WatchAction(createdAt: t0, command: command)
+            let data = try WatchCoding.encoder.encode(action)
+            XCTAssertEqual(try WatchCoding.decoder.decode(WatchAction.self, from: data), action)
+        }
+        XCTAssertNil(commands[0].target)
+        XCTAssertEqual(commands[1].target, recordID)
+
+        let times = WatchAPI.times(start: t0, end: nil)
+        XCTAssertEqual(Set(times.keys), ["start"])
+        XCTAssertEqual(times["start"] as? String, WatchAPI.iso(t0))
+        XCTAssertEqual(Set(WatchAPI.times(start: nil, end: t0).keys), ["end"])
     }
 
     func testSnapshotContentIgnoresWhenItWasBuilt() {
