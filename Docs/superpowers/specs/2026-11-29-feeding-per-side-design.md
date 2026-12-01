@@ -190,8 +190,8 @@ iPhone or the server takes them.
 - Baby Buddy's web dashboard and statistics count every segment as a feeding.
 
 Decided: feeding alerts stay measured from the timer start, which moves to the last switch. With
-the 2 h default (`ForgottenTimerPolicy.defaultThreshold`) a forgotten feeding alerts at most one side
-later than before, and the alert copy ("timer has been running for…") stays true of the timer.
+the 2 h default (`ForgottenTimerPolicy.defaultThreshold`) a forgotten feeding alerts later than before by the
+time between the feeding's start and its last switch, and the alert copy ("timer has been running for…") stays true of the timer.
 
 ## Tests
 
