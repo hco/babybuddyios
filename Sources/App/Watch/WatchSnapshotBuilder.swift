@@ -8,8 +8,9 @@ enum WatchSnapshotBuilder {
     /// How many changes per child. More than one, so a record undone on the watch can fall back to
     /// the one before it until the next snapshot.
     static let recentLimit = 3
-    /// How many feedings per child: what the watch's feeding history lists.
-    static let feedingLimit = 10
+    /// How many feedings per child: what the watch's feeding history lists. Each breast side is a
+    /// feeding of its own, so this is about ten meals.
+    static let feedingLimit = 20
 
     static func build(context: ModelContext, server: String? = nil, signedIn: Bool, lastServerSync: Date?,
                       selectedChildID: Int?, processed: [UUID], now: Date = .now) -> WatchSnapshot {

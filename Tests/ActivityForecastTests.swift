@@ -50,7 +50,7 @@ final class ActivityForecastTests: XCTestCase {
         let t0 = time(0, 0)
         func record(_ start: Double, _ end: Double, conflicted: Bool = false) -> ForecastRecord {
             ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: t0.addingTimeInterval(start * minute),
-                           end: t0.addingTimeInterval(end * minute), conflicted: conflicted)
+                           end: t0.addingTimeInterval(end * minute), conflicted: conflicted, breastMilk: true)
         }
         let first = record(0, 8)
         let merged = ForecastEngine.mergingTouching([first, record(8, 14, conflicted: true), record(194, 200)])
@@ -63,11 +63,30 @@ final class ActivityForecastTests: XCTestCase {
         XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8), record(10, 14)]).count, 2)
     }
 
+    /// Only breast-milk feedings are side segments of one meal. Formula or another bottle that
+    /// happens to touch a feeding stays a feeding of its own, and so does a record being deleted.
+    func testOnlyTouchingBreastMilkFeedingsMerge() {
+        let minute = 60.0
+        let t0 = time(0, 0)
+        func record(_ start: Double, _ end: Double, breastMilk: Bool = true, excluded: Bool = false) -> ForecastRecord {
+            ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: t0.addingTimeInterval(start * minute),
+                           end: t0.addingTimeInterval(end * minute), excluded: excluded, breastMilk: breastMilk)
+        }
+        XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8), record(8, 14, breastMilk: false)]).count, 2)
+        XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8, breastMilk: false), record(8, 14)]).count, 2)
+        XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8, breastMilk: false),
+                                                       record(8, 14, breastMilk: false)]).count, 2)
+        XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8), record(8, 14, excluded: true)]).count, 2)
+        XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8, excluded: true), record(8, 14)]).count, 2)
+    }
+
     func testFeedingEstimateSurvivesSideSwitches() throws {
         let split = history().flatMap { record -> [ForecastRecord] in
             let middle = record.start.addingTimeInterval(record.end!.timeIntervalSince(record.start) / 2)
-            return [ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: record.start, end: middle),
-                    ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: middle, end: record.end)]
+            return [ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: record.start, end: middle,
+                                   breastMilk: true),
+                    ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: middle, end: record.end,
+                                   breastMilk: true)]
         }
         let whole = try XCTUnwrap(snapshot(history()).cues.first { $0.kind == .feeding })
         let cue = try XCTUnwrap(snapshot(split).cues.first { $0.kind == .feeding })

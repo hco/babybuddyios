@@ -362,9 +362,9 @@ final class WatchActionApplierTests: XCTestCase {
         XCTAssertEqual(feedings.map(\.rightMinutes), [6, nil])
     }
 
-    func testSnapshotCarriesTheLastTenFeedings() throws {
+    func testSnapshotCarriesTheLastTwentyFeedings() throws {
         try child(id: 1, name: "Ada")
-        for hour in 0..<12 {
+        for hour in 0..<22 {
             let start = String(format: "2024-01-15T%02d:00:00Z", hour)
             let end = String(format: "2024-01-15T%02d:10:00Z", hour)
             try feeding(id: hour + 1, start: start, end: end, method: "left breast")
@@ -374,7 +374,8 @@ final class WatchActionApplierTests: XCTestCase {
                                                   selectedChildID: nil, processed: [])
         let feedings = snapshot.children[0].feedings
         XCTAssertEqual(feedings.count, WatchSnapshotBuilder.feedingLimit)
-        XCTAssertEqual(feedings.first?.start, ISO8601DateFormatter().date(from: "2024-01-15T11:00:00Z"))
+        XCTAssertEqual(feedings.count, 20)
+        XCTAssertEqual(feedings.first?.start, ISO8601DateFormatter().date(from: "2024-01-15T21:00:00Z"))
     }
 
     // MARK: Processed log

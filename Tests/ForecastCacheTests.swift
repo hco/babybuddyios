@@ -46,6 +46,21 @@ final class ForecastCacheTests: XCTestCase {
         XCTAssertFalse(kept.contains(old.localID))
     }
 
+    /// Only breast milk is merged when it touches (``ForecastEngine/mergingTouching(_:)``), so each
+    /// record says whether it is.
+    func testRecordsKnowWhichFeedingsAreBreastMilk() {
+        func feeding(_ type: String) -> LocalEntity {
+            let start = now.addingTimeInterval(-3600)
+            let payload: [String: Any] = ["child": 1, "start": APIDate.isoDateTime.string(from: start),
+                                          "end": APIDate.isoDateTime.string(from: start.addingTimeInterval(600)),
+                                          "type": type, "method": "left breast"]
+            return LocalEntity(kind: .feeding, serverID: nil, childID: 1, timestamp: start,
+                               payload: try! JSONSerialization.data(withJSONObject: payload), syncState: .synced)
+        }
+        let records = ForecastCache.records([feeding("breast milk"), feeding("formula")], now: now)
+        XCTAssertEqual(records.map(\.breastMilk), [true, false])
+    }
+
     func testRecordsSkipRowsOlderThanTheLookback() {
         let records = ForecastCache.records(history(), now: now)
         let cutoff = now.addingTimeInterval(-Double(ForecastEngine.lookbackDays + 1) * 86_400)

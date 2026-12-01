@@ -15,6 +15,8 @@ struct ForecastRecord: Equatable, Sendable {
     var nap: Bool?
     var excluded = false
     var conflicted = false
+    /// A feeding of breast milk: only those are side segments, merged when they touch.
+    var breastMilk = false
 }
 
 struct ForecastTimer: Sendable {
@@ -138,13 +140,15 @@ struct ForecastEngine {
         }
     }
 
-    /// Side segments of one breastfeeding are separate feedings that touch: each starts where the
-    /// last ended. Joined into one record, they count as one meal and not as intervals of a few
-    /// minutes. Expects records sorted by start.
+    /// Side segments of one breastfeeding are separate breast-milk feedings that touch: each starts
+    /// where the last ended. Joined into one record, they count as one meal and not as intervals of
+    /// a few minutes. Any other feeding, and one being deleted, stays as it is. Expects records
+    /// sorted by start.
     static func mergingTouching(_ feeds: [ForecastRecord]) -> [ForecastRecord] {
         var merged: [ForecastRecord] = []
         for feed in feeds {
             if var previous = merged.last, let end = previous.end,
+               previous.breastMilk, feed.breastMilk, !previous.excluded, !feed.excluded,
                abs(feed.start.timeIntervalSince(end)) <= 1 {
                 previous.end = feed.end
                 previous.conflicted = previous.conflicted || feed.conflicted
