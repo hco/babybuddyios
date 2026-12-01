@@ -1019,6 +1019,7 @@ final class BlockedSyncStateTests: XCTestCase {
     /// server's copy must go too, or it stays behind and the feeding logged next overlaps it.
     func testRecordDeletedDuringItsCreateIsDeletedOnTheServer() async throws {
         let entity = try XCTUnwrap(repo.create(kind: .feeding, payload: ["child": 1, "start": iso]))
+        let localID = entity.localID
         let created = #"{"id":42,"child":1,"start":"2024-01-15T10:00:00-05:00"}"#
         StubTransport.reset([.init(status: 201, body: created), .init(status: 200, body: created),
                              .init(status: 204, body: "")])
@@ -1028,6 +1029,11 @@ final class BlockedSyncStateTests: XCTestCase {
         XCTAssertEqual(StubTransport.requests.map(\.method), ["POST"])
         XCTAssertEqual(mutations().map(\.op), [.delete], "the server's copy is queued for deletion")
         XCTAssertEqual(mutations().first?.serverID, 42)
+        // A pull before the DELETE finds the record held for deletion, not missing.
+        let held = try XCTUnwrap(LocalStore.upsertFromServer(Data(created.utf8), kind: .feeding, in: context))
+        XCTAssertEqual(held.localID, localID)
+        XCTAssertEqual(held.syncState, .pendingDelete)
+        XCTAssertEqual(((try? context.fetch(FetchDescriptor<LocalEntity>())) ?? []).count, 1)
 
         await engine.sync()
 

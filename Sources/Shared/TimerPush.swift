@@ -107,7 +107,8 @@ enum TimerPush {
     ///   stopped: the server's copy is unwanted, so its DELETE is queued in the create's place.
     @MainActor
     static func settle(_ sent: Sent, response: Data, in context: ModelContext) {
-        let serverID = (try? JSONSerialization.jsonObject(with: response) as? [String: Any])?["id"] as? Int
+        let body = (try? JSONSerialization.jsonObject(with: response) as? [String: Any]) ?? [:]
+        let serverID = body["id"] as? Int
         let entity = LocalStore.fetch(localID: sent.localID, in: context)
         let localID = sent.localID
         let pending = (try? context.fetch(FetchDescriptor<PendingMutation>(
@@ -129,9 +130,17 @@ enum TimerPush {
         }
         let stoppedTimer = entity?.kind == .timer && entity?.stoppedAt != nil
         if sent.op == .create, let serverID, entity == nil || stoppedTimer {
-            entity?.serverID = serverID
-            entity?.baseSnapshot = response
-            if !stoppedTimer { entity?.syncState = .pendingDelete }
+            if let entity {
+                entity.serverID = serverID
+                entity.baseSnapshot = response
+            } else {
+                // Hidden, like any record being deleted, and holding the server id so a pull
+                // before the DELETE doesn't bring the record back as a new one.
+                context.insert(LocalEntity(
+                    localID: sent.localID, kind: sent.kind, serverID: serverID,
+                    childID: sent.kind.childID(from: body), timestamp: sent.kind.timestamp(from: body),
+                    payload: response, syncState: .pendingDelete, baseSnapshot: response))
+            }
             context.insert(PendingMutation(
                 localID: sent.localID, kind: sent.kind, op: .delete, payload: Data("{}".utf8),
                 baseSnapshot: response, serverID: serverID, createdAt: sent.createdAt))

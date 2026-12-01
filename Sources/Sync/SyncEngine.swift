@@ -238,6 +238,8 @@ final class SyncEngine {
             do {
                 if try await deliver(mutation, client: client) { run.delivered += 1 }
             } catch let error as APIError {
+                // Settled or replaced while it was out: what follows now acts for it.
+                if mutation.isDeleted || mutation.modelContext == nil { continue }
                 // Reported here, once per real attempt. A row that blocks is skipped from now on,
                 // so this fires on the transition rather than on every sync that walks past it.
                 Analytics.report(error, context: "push-\(mutation.op.rawValue)-\(mutation.kind.rawValue)",
@@ -257,6 +259,7 @@ final class SyncEngine {
                 case .recordAndRetry: mutation.fail(error.userMessage, blocked: false)
                 }
             } catch {
+                if mutation.isDeleted || mutation.modelContext == nil { continue }
                 mutation.fail(error.localizedDescription, blocked: false)
             }
         }
