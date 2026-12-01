@@ -144,4 +144,48 @@ final class WatchFeedingPlanTests: XCTestCase {
             .finishTimer(timerID: timerID, recordID: record, record: feeding(.right, from: t0, to: t0)),
         ])
     }
+
+    // MARK: A session saved before sides were logged as they closed
+
+    /// Left 0-8 min, right 8-14 min, left from 14 min, none of the closed ones logged.
+    private func oldSession() -> BreastfeedingSession {
+        var s = session()
+        s.switchSide(at: t0 + 8 * m)
+        s.switchSide(at: t0 + 14 * m)
+        return s
+    }
+
+    func testFinishLogsUnloggedSegmentsOfAnOldSession() {
+        let ids = [UUID(), UUID()], record = UUID()
+        var next = ids.makeIterator()
+        let commands = WatchFeedingPlan.finish(oldSession(), childID: 7, side: .left, end: t0 + 20 * m,
+                                               recordID: record, backlogRecordID: { next.next()! })
+        XCTAssertEqual(commands, [
+            .logRecord(recordID: ids[0], record: feeding(.left, from: t0, to: t0 + 8 * m)),
+            .logRecord(recordID: ids[1], record: feeding(.right, from: t0 + 8 * m, to: t0 + 14 * m)),
+            .finishTimer(timerID: timerID, recordID: record, record: feeding(.left, from: t0 + 14 * m, to: t0 + 20 * m)),
+        ])
+    }
+
+    func testSwitchThenFinishLogsEveryUnloggedSegment() {
+        var s = session()
+        s.switchSide(at: t0 + 8 * m)
+        let backlog = UUID(), closed = UUID(), record = UUID()
+        let switched = WatchFeedingPlan.switchSide(&s, childID: 7, at: t0 + 14 * m, recordID: closed,
+                                                   backlogRecordID: { backlog })
+        XCTAssertEqual(switched, [
+            .logRecord(recordID: backlog, record: feeding(.left, from: t0, to: t0 + 8 * m)),
+            .logRecord(recordID: closed, record: feeding(.right, from: t0 + 8 * m, to: t0 + 14 * m)),
+            .setTimerStart(timerID: timerID, start: t0 + 14 * m),
+        ])
+        XCTAssertEqual(s.loggedRecordIDs, [backlog, closed])
+        let finished = WatchFeedingPlan.finish(s, childID: 7, side: .left, end: t0 + 20 * m, recordID: record)
+        XCTAssertEqual(finished, [
+            .finishTimer(timerID: timerID, recordID: record, record: feeding(.left, from: t0 + 14 * m, to: t0 + 20 * m)),
+        ])
+    }
+
+    func testDiscardOfAnOldSessionOnlyDeletesWhatWasLogged() {
+        XCTAssertEqual(WatchFeedingPlan.discard(oldSession()), [.discardTimer(timerID: timerID)])
+    }
 }

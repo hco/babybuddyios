@@ -265,6 +265,20 @@ struct BreastfeedingSession: Codable, Equatable {
         return record
     }
 
+    /// Give each closed segment that has no record yet one, and return them as records to log, in
+    /// order, each ending where the next segment starts. Only a session saved before sides were
+    /// logged as they closed has such segments.
+    mutating func logUnloggedClosedSegments(recordID: () -> UUID) -> [SegmentRecord] {
+        var records: [SegmentRecord] = []
+        for index in segments.indices.dropLast() where segments[index].recordID == nil {
+            let id = recordID()
+            segments[index].recordID = id
+            records.append(SegmentRecord(recordID: id, side: segments[index].side,
+                                         start: segments[index].start, end: segments[index + 1].start))
+        }
+        return records
+    }
+
     /// Take back the last switch: the side switched to goes away and the one before it runs again,
     /// unlogged. `nil` when no segment was logged.
     mutating func undoLastSwitch() -> UndoneSwitch? {

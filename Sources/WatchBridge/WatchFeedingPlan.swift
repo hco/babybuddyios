@@ -10,13 +10,15 @@ enum WatchFeedingPlan {
     /// Switch to the other side at `at`: log the side left as a feeding and restart the timer there.
     /// A switch back within ``undoWindow`` of the last one is an undo.
     static func switchSide(_ s: inout BreastfeedingSession, childID: Int, at: Date,
-                           recordID: UUID = UUID()) -> [WatchAction.Command] {
+                           recordID: UUID = UUID(),
+                           backlogRecordID: () -> UUID = UUID.init) -> [WatchAction.Command] {
         if at.timeIntervalSince(s.currentSegmentStart) < undoWindow {
             let undone = undoSwitch(&s)
             if !undone.isEmpty { return undone }
         }
+        let backlog = logBacklog(&s, childID: childID, recordID: backlogRecordID)
         let record = s.closeCurrent(at: at, recordID: recordID)
-        return [
+        return backlog + [
             .logRecord(recordID: record.recordID, record: .feeding(s.feeding(record, childID: childID))),
             .setTimerStart(timerID: s.timerID, start: s.currentSegmentStart),
         ]
@@ -53,12 +55,23 @@ enum WatchFeedingPlan {
     }
 
     /// Log the running segment on `side` and end the timer. Earlier segments are already logged.
+    /// Closed segments with no record, from a session saved by an older version, are logged first.
     static func finish(_ s: BreastfeedingSession, childID: Int, side: BreastSide, end: Date,
-                       recordID: UUID) -> [WatchAction.Command] {
+                       recordID: UUID, backlogRecordID: () -> UUID = UUID.init) -> [WatchAction.Command] {
+        var s = s
+        let backlog = logBacklog(&s, childID: childID, recordID: backlogRecordID)
         let start = s.currentSegmentStart
         let feeding = WatchFeeding(childID: childID, start: start, end: max(end, start),
                                    type: WatchFeedingType.breastMilk,
                                    method: WatchFeedingMethod(side: side).rawValue, notes: nil)
-        return [.finishTimer(timerID: s.timerID, recordID: recordID, record: .feeding(feeding))]
+        return backlog + [.finishTimer(timerID: s.timerID, recordID: recordID, record: .feeding(feeding))]
+    }
+
+    /// One `logRecord` per closed segment that was never logged, so none is left behind.
+    private static func logBacklog(_ s: inout BreastfeedingSession, childID: Int,
+                                   recordID: () -> UUID) -> [WatchAction.Command] {
+        s.logUnloggedClosedSegments(recordID: recordID).map {
+            .logRecord(recordID: $0.recordID, record: .feeding(s.feeding($0, childID: childID)))
+        }
     }
 }

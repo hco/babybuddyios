@@ -101,12 +101,14 @@ final class WatchStore {
 
     /// Switch to the other side now. The side left is logged as its own feeding right away,
     /// unless this undoes a switch made seconds ago.
-    func switchSide(timerID: UUID, at date: Date = .now) {
+    @discardableResult
+    func switchSide(timerID: UUID, at date: Date = .now) -> Bool {
         guard var session = state.sessions[timerID],
-              let childID = timer(timerID)?.childID ?? child?.id else { return }
+              let childID = timer(timerID)?.childID ?? child?.id else { return false }
         let commands = WatchFeedingPlan.switchSide(&session, childID: childID, at: date)
         state.sessions[timerID] = session
         enqueue(commands)
+        return true
     }
 
     /// The baby latched only now: count from here.

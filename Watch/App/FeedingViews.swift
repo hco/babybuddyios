@@ -127,7 +127,7 @@ struct FeedingView: View {
             // After a switch this moves the first side's record, so it shows that start.
             let start = session?.start ?? timer.start
             TimeAdjustView(title: "Started at", original: start,
-                           range: min(start, .now).addingTimeInterval(-60 * 60)...Date.now) { date in
+                           range: startRange(start, session: session)) { date in
                 store.moveStart(timerID: timerID, to: date)
             }
         }
@@ -164,8 +164,7 @@ struct FeedingView: View {
             BigButton(title: session.currentSide == .left ? "Switch to right" : "Switch to left",
                       systemImage: "arrow.left.arrow.right",
                       tint: WatchTheme.color(for: session.currentSide.other), prominent: false) {
-                store.switchSide(timerID: timerID)
-                Haptics.click()
+                if store.switchSide(timerID: timerID) { Haptics.click() }
             }
         } else {
             Text("Which side?").font(.footnote).foregroundStyle(.secondary)
@@ -187,6 +186,16 @@ struct FeedingView: View {
             .font(.footnote)
         Button("Discard", role: .destructive) { confirmingDiscard = true }
             .font(.footnote)
+    }
+
+    /// The first record ends a second before the next one starts at the latest, so the picker
+    /// never offers a time that gets clamped.
+    private func startRange(_ start: Date, session: BreastfeedingSession?) -> ClosedRange<Date> {
+        var latest = Date.now
+        if let session, session.segments.count >= 2, session.segments[0].recordID != nil {
+            latest = min(latest, session.segments[1].start.addingTimeInterval(-1))
+        }
+        return min(start, latest).addingTimeInterval(-60 * 60)...latest
     }
 
     private func totals(_ session: BreastfeedingSession, at date: Date) -> String {
