@@ -39,6 +39,7 @@ enum WatchRoute: Hashable {
     case finishFeeding(UUID)
     case timer(UUID)
     case children
+    case feedingHistory
 }
 
 @MainActor
@@ -87,6 +88,7 @@ struct RootView: View {
                     case .finishFeeding(let id): FeedingFinishView(timerID: id)
                     case .timer(let id): TimerView(timerID: id)
                     case .children: ChildPickerView()
+                    case .feedingHistory: FeedingHistoryView()
                     }
                 }
         }

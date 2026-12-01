@@ -268,6 +268,42 @@ final class WatchActionApplierTests: XCTestCase {
         XCTAssertTrue(snapshot.children[0].changes.isEmpty)
     }
 
+    private func feeding(id: Int, start: String, end: String, method: String, notes: String = "") throws {
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "id": id, "child": 1, "start": start, "end": end, "type": "breast milk", "method": method,
+            "notes": notes])
+        LocalStore.upsertFromServer(payload, kind: .feeding, in: context)
+    }
+
+    func testSnapshotCarriesTheMinutesPerSideOfABothSidesFeeding() throws {
+        try child(id: 1, name: "Ada")
+        try feeding(id: 1, start: "2024-01-15T10:00:00Z", end: "2024-01-15T10:14:00Z", method: "both breasts",
+                    notes: "Left 8 min, right 6 min")
+        try feeding(id: 2, start: "2024-01-15T07:00:00Z", end: "2024-01-15T07:10:00Z", method: "left breast",
+                    notes: "Left 10 min, right 1 min")
+
+        let snapshot = WatchSnapshotBuilder.build(context: context, signedIn: true, lastServerSync: nil,
+                                                  selectedChildID: nil, processed: [])
+        let feedings = snapshot.children[0].feedings
+        XCTAssertEqual(feedings.map(\.leftMinutes), [8, nil])
+        XCTAssertEqual(feedings.map(\.rightMinutes), [6, nil])
+    }
+
+    func testSnapshotCarriesTheLastTenFeedings() throws {
+        try child(id: 1, name: "Ada")
+        for hour in 0..<12 {
+            let start = String(format: "2024-01-15T%02d:00:00Z", hour)
+            let end = String(format: "2024-01-15T%02d:10:00Z", hour)
+            try feeding(id: hour + 1, start: start, end: end, method: "left breast")
+        }
+
+        let snapshot = WatchSnapshotBuilder.build(context: context, signedIn: true, lastServerSync: nil,
+                                                  selectedChildID: nil, processed: [])
+        let feedings = snapshot.children[0].feedings
+        XCTAssertEqual(feedings.count, WatchSnapshotBuilder.feedingLimit)
+        XCTAssertEqual(feedings.first?.start, ISO8601DateFormatter().date(from: "2024-01-15T11:00:00Z"))
+    }
+
     // MARK: Processed log
 
     func testProcessedLogKeepsTheNewestAndSurvivesARelaunch() throws {

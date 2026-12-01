@@ -188,8 +188,37 @@ struct FeedingSummary: Codable, Equatable, Hashable {
     var type: String
     /// The record's ID on the server, once it has one.
     var serverID: Int? = nil
+    /// Whole minutes on each breast, for a feeding that used both and whose notes say how long
+    /// (``SideNotes``). `nil` otherwise, and from an iPhone that doesn't send them yet.
+    var leftMinutes: Int? = nil
+    var rightMinutes: Int? = nil
 
     var feedingMethod: WatchFeedingMethod? { WatchFeedingMethod(rawValue: method) }
+}
+
+/// Reads the minutes per side back out of a feeding's notes. Baby Buddy stores one method, so a
+/// feeding that switched sides is logged as both breasts with "Left 8 min, right 6 min" in its
+/// notes, in the language of the device that logged it.
+enum SideNotes {
+    private static let pattern = try! Regex(#"(\p{L}+)\s+(\d+)"#)
+
+    /// The minutes for both sides, or `nil` unless the notes name each side once with a number.
+    /// `names` holds what each side is called in every language the notes may be written in.
+    static func minutes(in notes: String, names: [BreastSide: [String]]) -> [BreastSide: Int]? {
+        var result: [BreastSide: Int] = [:]
+        for match in notes.matches(of: pattern) {
+            guard let word = match.output[1].substring.map(String.init),
+                  let number = match.output[2].substring.flatMap({ Int($0) }),
+                  let side = side(named: word, in: names) else { continue }
+            if result[side] != nil { return nil }
+            result[side] = number
+        }
+        return result.count == 2 ? result : nil
+    }
+
+    private static func side(named word: String, in names: [BreastSide: [String]]) -> BreastSide? {
+        names.first { $0.value.contains { $0.caseInsensitiveCompare(word) == .orderedSame } }?.key
+    }
 }
 
 struct ChangeSummary: Codable, Equatable, Hashable {
