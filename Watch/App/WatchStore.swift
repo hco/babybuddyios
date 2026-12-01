@@ -99,7 +99,7 @@ final class WatchStore {
     }
 
     /// Switch to the other side now. The side left is logged as its own feeding right away,
-    /// unless this undoes a switch made seconds ago.
+    /// unless this undoes a switch made seconds ago or corrects a side tapped by mistake at the start.
     @discardableResult
     func switchSide(timerID: UUID, at date: Date = .now) -> Bool {
         guard var session = state.sessions[timerID],

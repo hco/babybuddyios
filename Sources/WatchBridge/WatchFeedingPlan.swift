@@ -4,14 +4,21 @@ import Foundation
 /// Each side segment that ends in a switch is logged as its own feeding right then, and the
 /// server's timer then counts the segment that runs. Pure, so it can be tested away from the watch.
 enum WatchFeedingPlan {
-    /// A switch back within this long of the last one takes it back instead of logging a tiny segment.
+    /// A switch back within this long of the last one takes it back instead of logging a tiny
+    /// segment, and a switch this soon after the start corrects the side.
     static let undoWindow: TimeInterval = 10
 
     /// Switch to the other side at `at`: log the side left as a feeding and restart the timer there.
-    /// A switch back within ``undoWindow`` of the last one is an undo.
+    /// A switch back within ``undoWindow`` of the last one is an undo. Within it of the start,
+    /// before any switch, the wrong side was tapped: the feeding runs on the other side from its
+    /// start, and nothing is written.
     static func switchSide(_ s: inout BreastfeedingSession, childID: Int, at: Date,
                            recordID: UUID = UUID(),
                            backlogRecordID: () -> UUID = UUID.init) -> [WatchAction.Command] {
+        if s.segments.count == 1, at.timeIntervalSince(s.start) < undoWindow {
+            s = BreastfeedingSession(timerID: s.timerID, side: s.currentSide.other, start: s.start)
+            return []
+        }
         if at.timeIntervalSince(s.currentSegmentStart) < undoWindow {
             let undone = undoSwitch(&s)
             if !undone.isEmpty { return undone }

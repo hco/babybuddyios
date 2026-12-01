@@ -53,13 +53,38 @@ final class WatchFeedingPlanTests: XCTestCase {
         ])
     }
 
-    func testAQuickSwitchBeforeAnythingIsLoggedStillLogsTheFirstSegment() {
+    /// The wrong side was tapped at the start: a switch within ten seconds corrects it. Nothing is
+    /// logged and the timer stays where it started.
+    func testAQuickSwitchRightAfterTheStartCorrectsTheSide() {
+        var s = session()
+        let commands = WatchFeedingPlan.switchSide(&s, childID: 7, at: t0 + 4, recordID: UUID())
+        XCTAssertEqual(commands, [])
+        XCTAssertEqual(s, session(side: .right))
+        XCTAssertEqual(s.loggedRecordIDs, [])
+    }
+
+    func testASwitchTenSecondsAfterTheStartLogsTheFirstSegment() {
         var s = session()
         let record = UUID()
-        let commands = WatchFeedingPlan.switchSide(&s, childID: 7, at: t0 + 4, recordID: record)
+        let commands = WatchFeedingPlan.switchSide(&s, childID: 7, at: t0 + 10, recordID: record)
         XCTAssertEqual(commands, [
-            .logRecord(recordID: record, record: feeding(.left, from: t0, to: t0 + 4)),
-            .setTimerStart(timerID: timerID, start: t0 + 4),
+            .logRecord(recordID: record, record: feeding(.left, from: t0, to: t0 + 10)),
+            .setTimerStart(timerID: timerID, start: t0 + 10),
+        ])
+    }
+
+    /// A session saved before sides were logged has switched already: a quick tap there is a
+    /// switch, and its closed sides are logged first.
+    func testAQuickSwitchInAnOldSwitchedSessionIsNoCorrection() {
+        var s = session()
+        s.switchSide(at: t0 + 2)
+        let backlog = UUID(), record = UUID()
+        let commands = WatchFeedingPlan.switchSide(&s, childID: 7, at: t0 + 5, recordID: record,
+                                                   backlogRecordID: { backlog })
+        XCTAssertEqual(commands, [
+            .logRecord(recordID: backlog, record: feeding(.left, from: t0, to: t0 + 2)),
+            .logRecord(recordID: record, record: feeding(.right, from: t0 + 2, to: t0 + 5)),
+            .setTimerStart(timerID: timerID, start: t0 + 5),
         ])
     }
 
