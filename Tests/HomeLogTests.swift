@@ -44,57 +44,141 @@ final class HomeLogTests: XCTestCase {
 
     // MARK: Breastfeeding
 
-    func testOneSideIsLoggedAsThatBreastWithoutNotes() {
-        let session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
-        let payload = HomeLog.feedingPayload(childID: 2, session: session, end: t0.addingTimeInterval(600))
+    func testSideIsLoggedAsThatBreastWithoutNotes() {
+        let payload = HomeLog.sidePayload(childID: 2, side: .left, start: t0, end: t0.addingTimeInterval(600))
+        XCTAssertEqual(payload["child"] as? Int, 2)
         XCTAssertEqual(payload["method"] as? String, "left breast")
         XCTAssertEqual(payload["type"] as? String, "breast milk")
         XCTAssertNil(payload["notes"])
         XCTAssertEqual(payload["start"] as? String, APIDate.isoDateTime.string(from: t0))
         XCTAssertEqual(payload["end"] as? String, APIDate.isoDateTime.string(from: t0.addingTimeInterval(600)))
+        XCTAssertEqual(HomeLog.sidePayload(childID: 2, side: .right, start: t0, end: t0.addingTimeInterval(-5))["end"]
+                       as? String, APIDate.isoDateTime.string(from: t0), "never ends before it starts")
     }
 
-    func testSegmentIsLoggedAsItsBreastWithoutNotes() {
-        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
-        let record = session.closeCurrent(at: t0.addingTimeInterval(8 * 60), recordID: UUID())
-        let payload = HomeLog.segmentPayload(record, childID: 2)
-        XCTAssertEqual(payload["child"] as? Int, 2)
-        XCTAssertEqual(payload["type"] as? String, "breast milk")
-        XCTAssertEqual(payload["method"] as? String, "left breast")
-        XCTAssertEqual(payload["start"] as? String, APIDate.isoDateTime.string(from: t0))
-        XCTAssertEqual(payload["end"] as? String, APIDate.isoDateTime.string(from: t0.addingTimeInterval(8 * 60)))
-        XCTAssertNil(payload["notes"])
+    // MARK: Breastfeeding plans
+
+    private func minutes(_ m: Double) -> Date { t0.addingTimeInterval(m * 60) }
+
+    /// IDs handed out in order, for the sides an older session left unlogged.
+    private func ids(_ list: [UUID]) -> () -> UUID {
+        var rest = list
+        return { rest.removeFirst() }
     }
 
-    func testFinishLogsTheCurrentSegmentOnly() {
-        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
-        session.closeCurrent(at: t0.addingTimeInterval(8 * 60), recordID: UUID())
-        let payload = HomeLog.feedingPayload(childID: 2, session: session, end: t0.addingTimeInterval(14 * 60))
-        XCTAssertEqual(payload["start"] as? String, APIDate.isoDateTime.string(from: t0.addingTimeInterval(8 * 60)))
-        XCTAssertEqual(payload["end"] as? String, APIDate.isoDateTime.string(from: t0.addingTimeInterval(14 * 60)))
-        XCTAssertEqual(payload["method"] as? String, "right breast")
-        XCTAssertNil(payload["notes"])
+    /// A session saved by an older version, switched at 8 and 14 minutes with no side logged.
+    private func oldSession() -> BreastfeedingSession {
+        var s = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        s.switchSide(at: minutes(8))
+        s.switchSide(at: minutes(14))
+        return s
     }
 
-    /// A session saved before sides were logged at the switch has its earlier sides unlogged: Done
-    /// logs them first, one feeding per side, then the running one.
-    func testOldSwitchedSessionFinishesAsOneFeedingPerSide() {
-        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
-        session.switchSide(at: t0.addingTimeInterval(8 * 60))
-        session.switchSide(at: t0.addingTimeInterval(14 * 60))
-        let end = t0.addingTimeInterval(20 * 60)
+    func testSwitchLogsTheSideLeftThenStartsTheTimerThere() {
+        let s = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        let r = UUID()
+        let plan = HomeFeedingPlan.switchSide(s, at: minutes(8), recordID: r)
+        XCTAssertEqual(plan.writes, [.logSide(recordID: r, side: .left, start: t0, end: minutes(8)),
+                                     .setTimerStart(minutes(8))])
+        XCTAssertEqual(plan.session.currentSide, .right)
+        XCTAssertEqual(plan.session.loggedRecordIDs, [r])
+    }
 
-        let earlier = HomeLog.unloggedSides(childID: 2, session: &session)
-        let last = HomeLog.feedingPayload(childID: 2, session: session, end: end)
-        let feedings = earlier.map(\.payload) + [last]
-        XCTAssertEqual(feedings.map { $0["method"] as? String }, ["left breast", "right breast", "left breast"])
-        XCTAssertEqual(feedings.map { $0["start"] as? String },
-                       [0, 8, 14].map { APIDate.isoDateTime.string(from: t0.addingTimeInterval($0 * 60)) })
-        XCTAssertEqual(feedings.map { $0["end"] as? String },
-                       [8, 14, 20].map { APIDate.isoDateTime.string(from: t0.addingTimeInterval($0 * 60)) })
-        XCTAssertTrue(feedings.allSatisfy { $0["notes"] == nil })
-        XCTAssertEqual(session.loggedRecordIDs, earlier.map(\.recordID))
-        XCTAssertTrue(HomeLog.unloggedSides(childID: 2, session: &session).isEmpty, "Each side is logged once")
+    func testSwitchLogsOlderUnloggedSidesFirst() {
+        let b1 = UUID(), b2 = UUID(), r = UUID()
+        let plan = HomeFeedingPlan.switchSide(oldSession(), at: minutes(20), recordID: r, backlogRecordID: ids([b1, b2]))
+        XCTAssertEqual(plan.writes, [
+            .logSide(recordID: b1, side: .left, start: t0, end: minutes(8)),
+            .logSide(recordID: b2, side: .right, start: minutes(8), end: minutes(14)),
+            .logSide(recordID: r, side: .left, start: minutes(14), end: minutes(20)),
+            .setTimerStart(minutes(20)),
+        ])
+        XCTAssertEqual(plan.session.loggedRecordIDs, [b1, b2, r])
+        XCTAssertEqual(plan.session.currentSide, .right)
+    }
+
+    func testUndoDeletesTheSideThenMovesTheTimerBack() {
+        let r = UUID()
+        let switched = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                                  at: minutes(8), recordID: r).session
+        let plan = HomeFeedingPlan.undoSwitch(switched)
+        XCTAssertEqual(plan?.writes, [.deleteRecord(recordID: r), .setTimerStart(t0)])
+        XCTAssertEqual(plan?.session.currentSide, .left)
+        XCTAssertEqual(plan?.session.loggedRecordIDs, [])
+        XCTAssertNil(HomeFeedingPlan.undoSwitch(BreastfeedingSession(timerID: UUID(), side: .left, start: t0)),
+                     "nothing to undo before a switch")
+    }
+
+    func testChipsMoveTheSideEndThenTheTimer() throws {
+        let r = UUID()
+        let switched = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                                  at: minutes(10), recordID: r).session
+        let earlier = try XCTUnwrap(HomeFeedingPlan.moveSwitch(switched, to: minutes(5)))
+        XCTAssertEqual(earlier.writes, [.setRecordTimes(recordID: r, start: nil, end: minutes(5)),
+                                        .setTimerStart(minutes(5))])
+        let later = try XCTUnwrap(HomeFeedingPlan.moveSwitch(earlier.session, to: minutes(9)))
+        XCTAssertEqual(later.writes, [.setRecordTimes(recordID: r, start: nil, end: minutes(9)),
+                                      .setTimerStart(minutes(9))])
+        XCTAssertEqual(later.session.loggedRecordIDs, [r])
+        XCTAssertNil(HomeFeedingPlan.moveSwitch(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                                to: minutes(1)))
+    }
+
+    func testChangingTheStartMovesTheTimerOrTheFirstSide() {
+        let before = HomeFeedingPlan.moveStart(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                               to: minutes(-5))
+        XCTAssertEqual(before.writes, [.setTimerStart(minutes(-5))])
+
+        let r = UUID()
+        let switched = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                                  at: minutes(8), recordID: r).session
+        let after = HomeFeedingPlan.moveStart(switched, to: minutes(-5))
+        XCTAssertEqual(after.writes, [.setRecordTimes(recordID: r, start: minutes(-5), end: nil)],
+                       "the timer runs from the switch and stays there")
+        XCTAssertEqual(after.session.start, minutes(-5))
+        XCTAssertEqual(after.session.currentSegmentStart, minutes(8))
+    }
+
+    func testRestartMovesOnlyTheTimerAndKeepsLoggedSides() {
+        let r = UUID()
+        let switched = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                                  at: minutes(8), recordID: r).session
+        let plan = HomeFeedingPlan.restart(switched, at: minutes(12))
+        XCTAssertEqual(plan.writes, [.setTimerStart(minutes(12))])
+        XCTAssertEqual(plan.session.loggedRecordIDs, [r])
+        XCTAssertEqual(plan.session.currentSegmentStart, minutes(12))
+    }
+
+    func testDoneLogsTheRunningSideFromTheTimer() {
+        let r = UUID(), f = UUID()
+        let switched = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                                  at: minutes(8), recordID: r).session
+        let plan = HomeFeedingPlan.finish(switched, end: minutes(14), recordID: f)
+        XCTAssertEqual(plan.writes, [.finishTimer(recordID: f, side: .right, start: minutes(8), end: minutes(14))])
+        XCTAssertEqual(plan.session.loggedRecordIDs, [r])
+    }
+
+    /// A session saved before sides were logged at the switch: Done logs its earlier sides first,
+    /// one feeding per side, then the running one.
+    func testDoneLogsOlderUnloggedSidesFirst() {
+        let b1 = UUID(), b2 = UUID(), f = UUID()
+        let plan = HomeFeedingPlan.finish(oldSession(), end: minutes(20), recordID: f, backlogRecordID: ids([b1, b2]))
+        XCTAssertEqual(plan.writes, [
+            .logSide(recordID: b1, side: .left, start: t0, end: minutes(8)),
+            .logSide(recordID: b2, side: .right, start: minutes(8), end: minutes(14)),
+            .finishTimer(recordID: f, side: .left, start: minutes(14), end: minutes(20)),
+        ])
+        XCTAssertEqual(plan.session.loggedRecordIDs, [b1, b2], "the saved sheet's Undo removes them too")
+    }
+
+    func testCorrectingTheSideWritesNothingAndOnlyBeforeASwitch() {
+        let s = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        let plan = HomeFeedingPlan.correctSide(s, to: .right)
+        XCTAssertEqual(plan?.writes, [])
+        XCTAssertEqual(plan?.session.currentSide, .right)
+        XCTAssertEqual(plan?.session.start, t0)
+        let switched = HomeFeedingPlan.switchSide(s, at: minutes(8)).session
+        XCTAssertNil(HomeFeedingPlan.correctSide(switched, to: .left))
     }
 
     /// The "Switched earlier?" chips: earlier is clamped by the session, and a later choice, up to

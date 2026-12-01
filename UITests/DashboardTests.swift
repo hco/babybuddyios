@@ -280,4 +280,33 @@ final class DashboardTests: UITestCase {
         expect(app.buttons["Start left"])
         XCTAssertEqual(tileCount("Feedings, "), before + 2)
     }
+
+    /// Undo on the saved sheet takes back the whole feeding, the side logged at the switch too.
+    /// A restart after the switch closes the switch notice, whose Undo and chips no longer apply.
+    func testUndoAfterASwitchedFeedingRemovesEverySide() {
+        launch()
+        let before = tileCount("Feedings, ")
+
+        tap(app.buttons["Start left"])
+        let start = expect(app.buttons.labeled("Change start time, "))
+        let label = start.label
+        tap(start)
+        tap(app.buttons["5 min earlier"])
+        tap(app.buttons["Apply"])
+        expect(start, matching: NSPredicate { object, _ in (object as? XCUIElement)?.label != label },
+               timeout: 10, describedAs: "to show the earlier start")
+
+        tap(app.buttons["Switch to right"])
+        expect(app.buttons["Undo side change"])
+        tap(app.buttons["Not latched yet? Restart"])
+        expectGone(app.buttons["Undo side change"])
+        expect(app.buttons["Right, running"])
+
+        tap(app.buttons["Finish breastfeeding"])
+        expect(element(labeled: "Feeding saved"))
+        tap(app.buttons["Undo feeding"])
+
+        expect(app.buttons["Start left"])
+        XCTAssertEqual(tileCount("Feedings, "), before, "both sides are gone")
+    }
 }

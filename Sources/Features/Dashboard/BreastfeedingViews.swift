@@ -137,14 +137,15 @@ struct BreastfeedingStartCard: View {
 struct BreastfeedingHero: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let session: BreastfeedingSession
+    // Each returns whether it changed anything, so the notice only tells of what happened.
     /// The other side right after the start: the wrong side was tapped, which is not a switch.
-    var onCorrectSide: (BreastSide) -> Void
+    var onCorrectSide: (BreastSide) -> Bool
     /// Switched at that time: the side left is logged then.
-    var onSwitch: (Date) -> Void
+    var onSwitch: (Date) -> Bool
     /// Take the last switch back, and the record it logged.
-    var onUndoSwitch: () -> Void
+    var onUndoSwitch: () -> Bool
     /// The last switch happened at that time instead.
-    var onMoveSwitch: (Date) -> Void
+    var onMoveSwitch: (Date) -> Bool
     var onEditStart: () -> Void
     var onRestart: () -> Void
     var onDone: () -> Void
@@ -274,12 +275,10 @@ struct BreastfeedingHero: View {
         guard side != session.currentSide else { return }
         if isEarly {
             let previous = session.currentSide
-            onCorrectSide(side)
-            notice = .corrected(previous: previous)
+            if onCorrectSide(side) { notice = .corrected(previous: previous) }
         } else {
             let now = Date.now
-            onSwitch(now)
-            notice = .switched(at: now, back: 0)
+            if onSwitch(now) { notice = .switched(at: now, back: 0) }
         }
     }
 
@@ -365,7 +364,7 @@ struct BreastfeedingHero: View {
             .buttonStyle(.plain)
         case .corrected, .switched:
             Button {
-                if case let .corrected(previous) = notice { onCorrectSide(previous) } else { onUndoSwitch() }
+                if case let .corrected(previous) = notice { _ = onCorrectSide(previous) } else { _ = onUndoSwitch() }
                 self.notice = nil
             } label: {
                 Text("Undo")
@@ -383,8 +382,9 @@ struct BreastfeedingHero: View {
         Button {
             guard case let .switched(at, back) = notice else { return }
             let chosen = back == minutes ? 0 : minutes
-            onMoveSwitch(at.addingTimeInterval(-Double(chosen) * 60))
-            notice = .switched(at: at, back: chosen)
+            if onMoveSwitch(at.addingTimeInterval(-Double(chosen) * 60)) {
+                notice = .switched(at: at, back: chosen)
+            }
         } label: {
             Text("\(minutes) min ago")
                 .font(.footnote.weight(selected ? .bold : .semibold))
@@ -410,7 +410,11 @@ struct BreastfeedingHero: View {
             }
             .buttonStyle(BBFilledButton(background: BBColor.success, foreground: .white))
             .accessibilityLabel(String(localized: "Finish breastfeeding"))
-            Button(action: onRestart) {
+            Button {
+                onRestart()
+                // The switch the notice would undo or move is no longer the running side's start.
+                notice = nil
+            } label: {
                 Text("Not latched yet? Restart")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(BBColor.brandAccent)

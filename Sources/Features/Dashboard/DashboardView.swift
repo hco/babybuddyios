@@ -574,12 +574,12 @@ struct DashboardView: View {
         if let running = breastfeedingTimer {
             BreastfeedingHero(
                 session: running.session,
-                onCorrectSide: { correctBreastfeedingSide(running.timer, session: running.session, to: $0) },
-                onSwitch: { switchBreastfeeding(running.timer, session: running.session, at: $0) },
-                onUndoSwitch: { undoBreastfeedingSwitch(running.timer, session: running.session) },
-                onMoveSwitch: { moveBreastfeedingSwitch(running.timer, session: running.session, to: $0) },
+                onCorrectSide: { run(HomeFeedingPlan.correctSide(running.session, to: $0), on: running.timer) },
+                onSwitch: { run(HomeFeedingPlan.switchSide(running.session, at: $0), on: running.timer) },
+                onUndoSwitch: { run(HomeFeedingPlan.undoSwitch(running.session), on: running.timer) },
+                onMoveSwitch: { run(HomeFeedingPlan.moveSwitch(running.session, to: $0), on: running.timer) },
                 onEditStart: { fixingStart = running.timer },
-                onRestart: { restartBreastfeeding(running.timer, session: running.session) },
+                onRestart: { run(HomeFeedingPlan.restart(running.session, at: .now), on: running.timer) },
                 onDone: { finishBreastfeeding(running.timer, session: running.session) })
                 .accessibilityIdentifier("breastfeeding-running")
         } else if !hasRunningFeedingTimer {
@@ -625,118 +625,75 @@ struct DashboardView: View {
     /// earlier were logged at their switch.
     private func finishBreastfeeding(_ timer: LocalEntity, session: BreastfeedingSession) {
         let end = Date.now
-        let childID = timer.childID ?? selectedChildID
-        var session = session
-        logUnloggedSides(childID: childID, session: &session)
-        let payload = HomeLog.feedingPayload(childID: childID, session: session, end: end)
-        guard let record = LocalRepository(context: context).convertTimer(timer, to: .feeding, payload: payload)
-        else { return }
-        // The sheet below confirms it, with its own Undo.
-        UndoToastCenter.shared.dismiss(localID: record.localID)
-        breastfeedings[session.timerID] = nil
+        let plan = HomeFeedingPlan.finish(session, end: end)
+        guard let record = execute(plan, on: timer) else { return }
         Analytics.timerStopped(activity: TimerActivity.feeding.rawValue, source: .app)
-        Task { await sync.sync() }
-        Task { await liveActivity.reconcile() }
         savedFeeding = SavedFeeding(recordID: record.localID,
-                                    recordIDs: session.loggedRecordIDs + [record.localID],
-                                    childID: childID, session: session, end: end)
+                                    recordIDs: plan.session.loggedRecordIDs + [record.localID],
+                                    childID: timer.childID ?? selectedChildID, session: plan.session, end: end)
     }
 
-    /// A session saved before sides were logged at the switch may have sides left without a
-    /// record: log them first, in order, so none is lost.
-    private func logUnloggedSides(childID: Int, session: inout BreastfeedingSession) {
-        let repository = LocalRepository(context: context)
-        for side in HomeLog.unloggedSides(childID: childID, session: &session) {
-            repository.create(kind: .feeding, payload: side.payload, source: .timerStop, localID: side.recordID)
-            UndoToastCenter.shared.dismiss(localID: side.recordID)
-        }
-    }
-
-    /// The other side right after the start: the wrong side was tapped. Nothing was logged yet.
-    private func correctBreastfeedingSide(_ timer: LocalEntity, session: BreastfeedingSession, to side: BreastSide) {
-        guard session.loggedRecordIDs.isEmpty else { return }
-        breastfeedings[timer.localID] = BreastfeedingSession(timerID: session.timerID, side: side, start: session.start)
-    }
-
-    /// Switched sides at `date`: the side left becomes its own feeding now, and the timer starts
-    /// again at the switch, so whatever stops it elsewhere logs only the side running since.
-    private func switchBreastfeeding(_ timer: LocalEntity, session: BreastfeedingSession, at date: Date) {
-        let childID = timer.childID ?? selectedChildID
-        var session = session
-        logUnloggedSides(childID: childID, session: &session)
-        let record = session.closeCurrent(at: date, recordID: UUID())
-        let repository = LocalRepository(context: context)
-        guard repository.create(kind: .feeding, payload: HomeLog.segmentPayload(record, childID: childID),
-                                source: .timerStop, localID: record.recordID) != nil else { return }
-        // The hero's notice has the Undo that also puts the side and the timer back.
-        UndoToastCenter.shared.dismiss(localID: record.recordID)
-        breastfeedings[timer.localID] = session
-        repository.setTimerStart(timer, to: record.end)
-        Task { await sync.sync() }
-        Task { await liveActivity.reconcile() }
-    }
-
-    /// Take the last switch back: its record goes, and the side before it runs on from its start.
-    private func undoBreastfeedingSwitch(_ timer: LocalEntity, session: BreastfeedingSession) {
-        var session = session
-        guard let undone = session.undoLastSwitch() else { return }
-        let repository = LocalRepository(context: context)
-        if let record = LocalStore.fetch(localID: undone.recordID, in: context), record.syncState != .pendingDelete {
-            repository.delete(record)
-        }
-        breastfeedings[timer.localID] = session
-        repository.setTimerStart(timer, to: undone.timerStart)
-        Task { await sync.sync() }
-        Task { await liveActivity.reconcile() }
-    }
-
-    /// "Switched earlier?": the side left now ends at the new switch time, and the timer starts then.
-    private func moveBreastfeedingSwitch(_ timer: LocalEntity, session: BreastfeedingSession, to date: Date) {
-        var session = session
-        guard let move = HomeLog.moveSwitch(&session, to: date) else { return }
-        let repository = LocalRepository(context: context)
-        updateRecord(move.recordID, field: "end", to: move.end, with: repository)
-        breastfeedings[timer.localID] = session
-        repository.setTimerStart(timer, to: move.end)
-        Task { await sync.sync() }
-        Task { await liveActivity.reconcile() }
-    }
-
-    /// Set one time of a record logged for a side, unless it is being deleted.
-    private func updateRecord(_ id: UUID, field: String, to date: Date, with repository: LocalRepository) {
-        guard let record = LocalStore.fetch(localID: id, in: context), record.syncState != .pendingDelete
-        else { return }
-        var payload = record.payloadObject
-        payload[field] = APIDate.isoDateTime.string(from: date)
-        repository.update(record, payload: payload)
-    }
-
-    /// Not latched yet: start over on the same side from now. Sides already logged stay.
-    private func restartBreastfeeding(_ timer: LocalEntity, session: BreastfeedingSession) {
-        let now = Date.now
-        var session = session
-        session.restart(at: now)
-        breastfeedings[timer.localID] = session
-        LocalRepository(context: context).setTimerStart(timer, to: now)
-        Task { await sync.sync() }
-        Task { await liveActivity.reconcile() }
-    }
-
-    /// Started earlier than the tap: move the start, and the sides with it. Before a switch that
-    /// is the timer's start; after one, the timer runs from the switch, and the first side's
-    /// record starts earlier instead.
+    /// Started earlier than the tap: move the start, and the sides with it (``HomeFeedingPlan/moveStart(_:to:)``).
     private func moveBreastfeedingStart(_ timer: LocalEntity, to start: Date) {
-        guard var session = breastfeedings[timer.localID] else { return }
-        let move = session.moveStart(to: start)
-        breastfeedings[timer.localID] = session
+        guard let session = breastfeedings[timer.localID] else { return }
+        run(HomeFeedingPlan.moveStart(session, to: start), on: timer)
+    }
+
+    /// Run a hero action's plan. `false` when there was nothing to do.
+    @discardableResult
+    private func run(_ plan: HomeFeedingPlan.Plan?, on timer: LocalEntity) -> Bool {
+        guard let plan else { return false }
+        execute(plan, on: timer)
+        return true
+    }
+
+    /// Make a plan's writes in order, then keep its session, or drop it once the timer is logged.
+    /// No write can stop the ones after it, so the session always matches what was written: a
+    /// side logged here is never logged again. Returns the feeding Done logged.
+    @discardableResult
+    private func execute(_ plan: HomeFeedingPlan.Plan, on timer: LocalEntity) -> LocalEntity? {
+        let childID = timer.childID ?? selectedChildID
         let repository = LocalRepository(context: context)
-        if let id = move.firstRecordID, let recordStart = move.firstRecordStart {
-            updateRecord(id, field: "start", to: recordStart, with: repository)
-        } else {
-            repository.setTimerStart(timer, to: move.timerStart)
+        var finished: LocalEntity?
+        for write in plan.writes {
+            switch write {
+            case let .logSide(recordID, side, start, end):
+                repository.create(kind: .feeding,
+                                  payload: HomeLog.sidePayload(childID: childID, side: side, start: start, end: end),
+                                  source: .timerStop, localID: recordID)
+                // The hero's notice, or the saved sheet, has the Undo for it.
+                UndoToastCenter.shared.dismiss(localID: recordID)
+            case let .setRecordTimes(recordID, start, end):
+                guard let record = liveRecord(recordID) else { continue }
+                var payload = record.payloadObject
+                if let start { payload["start"] = APIDate.isoDateTime.string(from: start) }
+                if let end { payload["end"] = APIDate.isoDateTime.string(from: end) }
+                repository.update(record, payload: payload)
+            case let .deleteRecord(recordID):
+                if let record = liveRecord(recordID) { repository.delete(record) }
+            case let .setTimerStart(date):
+                repository.setTimerStart(timer, to: date)
+            case let .finishTimer(recordID, side, start, end):
+                finished = repository.convertTimer(
+                    timer, to: .feeding,
+                    payload: HomeLog.sidePayload(childID: childID, side: side, start: start, end: end),
+                    localID: recordID)
+                UndoToastCenter.shared.dismiss(localID: recordID)
+            }
         }
-        Task { await sync.sync() }
-        Task { await liveActivity.reconcile() }
+        breastfeedings[plan.session.timerID] = finished == nil ? plan.session : nil
+        if !plan.writes.isEmpty {
+            Task { await sync.sync() }
+            Task { await liveActivity.reconcile() }
+        }
+        return finished
+    }
+
+    /// A record a side was logged as, unless it is gone or being deleted.
+    private func liveRecord(_ id: UUID) -> LocalEntity? {
+        guard let record = LocalStore.fetch(localID: id, in: context), record.syncState != .pendingDelete
+        else { return nil }
+        return record
     }
 
     private func timerHero(_ timer: LocalEntity) -> some View {

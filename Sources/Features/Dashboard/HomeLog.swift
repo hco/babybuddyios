@@ -79,36 +79,15 @@ enum HomeLog {
         lastSide(method: method, recordID: recordID, remembered: remembered)?.other
     }
 
-    /// The feeding Done logs: the side running since the last switch, from then to `end`. Sides
-    /// left earlier were logged at their switch.
-    static func feedingPayload(childID: Int, session: BreastfeedingSession, end: Date,
-                               keeping base: [String: Any] = [:]) -> [String: Any] {
-        var payload = base
-        payload["child"] = childID
-        payload["start"] = APIDate.isoDateTime.string(from: session.currentSegmentStart)
-        payload["end"] = APIDate.isoDateTime.string(from: max(end, session.currentSegmentStart))
-        payload["type"] = FeedingType.breastMilk.rawValue
-        payload["method"] = WatchFeedingMethod(side: session.currentSide).rawValue
-        return payload
-    }
-
-    /// The feeding a side closed by a switch is logged as.
-    static func segmentPayload(_ record: BreastfeedingSession.SegmentRecord, childID: Int) -> [String: Any] {
+    /// The feeding a side is logged as: that breast, from `start` to `end`, without notes.
+    static func sidePayload(childID: Int, side: BreastSide, start: Date, end: Date) -> [String: Any] {
         [
             "child": childID,
-            "start": APIDate.isoDateTime.string(from: record.start),
-            "end": APIDate.isoDateTime.string(from: max(record.end, record.start)),
+            "start": APIDate.isoDateTime.string(from: start),
+            "end": APIDate.isoDateTime.string(from: max(end, start)),
             "type": FeedingType.breastMilk.rawValue,
-            "method": WatchFeedingMethod(side: record.side).rawValue,
+            "method": WatchFeedingMethod(side: side).rawValue,
         ]
-    }
-
-    /// The sides a session saved before sides were logged at the switch closed without a record,
-    /// in order, each stamped with a new ID. Log them before the next switch or Done, or they'd be
-    /// lost.
-    static func unloggedSides(childID: Int, session: inout BreastfeedingSession)
-        -> [(recordID: UUID, payload: [String: Any])] {
-        session.logUnloggedClosedSegments { UUID() }.map { ($0.recordID, segmentPayload($0, childID: childID)) }
     }
 
     /// Move the last switch to `date`, for the "Switched earlier?" chips. Earlier is clamped by the
