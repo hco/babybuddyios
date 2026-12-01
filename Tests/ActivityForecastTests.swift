@@ -45,6 +45,36 @@ final class ActivityForecastTests: XCTestCase {
         XCTAssertEqual(estimate.window.midpoint, time(0, 12))
     }
 
+    func testTouchingFeedingsMergeIntoOne() {
+        let minute = 60.0
+        let t0 = time(0, 0)
+        func record(_ start: Double, _ end: Double, conflicted: Bool = false) -> ForecastRecord {
+            ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: t0.addingTimeInterval(start * minute),
+                           end: t0.addingTimeInterval(end * minute), conflicted: conflicted)
+        }
+        let first = record(0, 8)
+        let merged = ForecastEngine.mergingTouching([first, record(8, 14, conflicted: true), record(194, 200)])
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(merged[0].id, first.id)
+        XCTAssertEqual(merged[0].start, t0)
+        XCTAssertEqual(merged[0].end, t0.addingTimeInterval(14 * minute))
+        XCTAssertTrue(merged[0].conflicted)
+        XCTAssertFalse(merged[1].conflicted)
+        XCTAssertEqual(ForecastEngine.mergingTouching([record(0, 8), record(10, 14)]).count, 2)
+    }
+
+    func testFeedingEstimateSurvivesSideSwitches() throws {
+        let split = history().flatMap { record -> [ForecastRecord] in
+            let middle = record.start.addingTimeInterval(record.end!.timeIntervalSince(record.start) / 2)
+            return [ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: record.start, end: middle),
+                    ForecastRecord(id: UUID(), childID: 1, kind: .feeding, start: middle, end: record.end)]
+        }
+        let whole = try XCTUnwrap(snapshot(history()).cues.first { $0.kind == .feeding })
+        let cue = try XCTUnwrap(snapshot(split).cues.first { $0.kind == .feeding })
+        XCTAssertEqual(cue.state, .ready)
+        XCTAssertEqual(cue.estimate, whole.estimate)
+    }
+
     func testNapUsesSleepEndRatherThanSleepStart() throws {
         let cue = try XCTUnwrap(snapshot(sleepHistory(), now: time(0, 8)).cues.first { $0.kind == .nap })
         XCTAssertEqual(cue.state, .ready)
