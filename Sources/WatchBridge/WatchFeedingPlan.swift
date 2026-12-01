@@ -1,0 +1,64 @@
+import Foundation
+
+/// The commands the watch enqueues for what is done mid-feeding, in the order they must run.
+/// Each side segment that ends in a switch is logged as its own feeding right then, and the
+/// server's timer then counts the segment that runs. Pure, so it can be tested away from the watch.
+enum WatchFeedingPlan {
+    /// A switch back within this long of the last one takes it back instead of logging a tiny segment.
+    static let undoWindow: TimeInterval = 10
+
+    /// Switch to the other side at `at`: log the side left as a feeding and restart the timer there.
+    /// A switch back within ``undoWindow`` of the last one is an undo.
+    static func switchSide(_ s: inout BreastfeedingSession, childID: Int, at: Date,
+                           recordID: UUID = UUID()) -> [WatchAction.Command] {
+        if at.timeIntervalSince(s.currentSegmentStart) < undoWindow {
+            let undone = undoSwitch(&s)
+            if !undone.isEmpty { return undone }
+        }
+        let record = s.closeCurrent(at: at, recordID: recordID)
+        return [
+            .logRecord(recordID: record.recordID, record: .feeding(s.feeding(record, childID: childID))),
+            .setTimerStart(timerID: s.timerID, start: s.currentSegmentStart),
+        ]
+    }
+
+    /// Take back the last switch: delete the record it logged and move the timer back. Empty
+    /// when no segment was logged.
+    static func undoSwitch(_ s: inout BreastfeedingSession) -> [WatchAction.Command] {
+        guard let undone = s.undoLastSwitch() else { return [] }
+        return [
+            .deleteRecord(recordID: undone.recordID),
+            .setTimerStart(timerID: s.timerID, start: undone.timerStart),
+        ]
+    }
+
+    /// Correct when the feeding started: the timer before a switch, the first record after.
+    static func moveStart(_ s: inout BreastfeedingSession, to: Date) -> [WatchAction.Command] {
+        let move = s.moveStart(to: to)
+        if let recordID = move.firstRecordID {
+            return [.setRecordTimes(recordID: recordID, start: move.firstRecordStart, end: nil)]
+        }
+        return [.setTimerStart(timerID: s.timerID, start: move.timerStart)]
+    }
+
+    /// The baby latched only at `at`: count the running segment from there.
+    static func restart(_ s: inout BreastfeedingSession, at: Date) -> [WatchAction.Command] {
+        s.restart(at: at)
+        return [.setTimerStart(timerID: s.timerID, start: at)]
+    }
+
+    /// Drop the feeding: the segments already logged go too, then the timer.
+    static func discard(_ s: BreastfeedingSession) -> [WatchAction.Command] {
+        s.loggedRecordIDs.map { .deleteRecord(recordID: $0) } + [.discardTimer(timerID: s.timerID)]
+    }
+
+    /// Log the running segment on `side` and end the timer. Earlier segments are already logged.
+    static func finish(_ s: BreastfeedingSession, childID: Int, side: BreastSide, end: Date,
+                       recordID: UUID) -> [WatchAction.Command] {
+        let start = s.currentSegmentStart
+        let feeding = WatchFeeding(childID: childID, start: start, end: max(end, start),
+                                   type: WatchFeedingType.breastMilk,
+                                   method: WatchFeedingMethod(side: side).rawValue, notes: nil)
+        return [.finishTimer(timerID: s.timerID, recordID: recordID, record: .feeding(feeding))]
+    }
+}

@@ -128,15 +128,6 @@ enum WatchFormat {
         case nil: return timer.name
         }
     }
-
-    /// The feeding's notes when it used both sides: "Left 8 min, right 6 min", first side first.
-    static func sideNotes(_ session: BreastfeedingSession, until end: Date) -> String? {
-        guard session.method(until: end) == .bothBreasts else { return nil }
-        let minutes = session.minutes(until: end)
-        let first = session.side(at: session.start)
-        let second = first.other
-        return String(localized: "\(sideName(first)) \(minutes[first] ?? 0) min, \(sideName(second)) \(minutes[second] ?? 0) min")
-    }
 }
 
 extension Color {

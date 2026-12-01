@@ -100,6 +100,26 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(child.feedingTimer?.start, switchAt)
     }
 
+    func testPendingSwitchKeepsSegmentsThroughReconcile() {
+        let timerID = UUID(), recordID = UUID()
+        let switchAt = t0.addingTimeInterval(8 * 60)
+        let feeding = WatchFeeding(childID: 1, start: t0, end: switchAt,
+                                   type: WatchFeedingType.breastMilk, method: "left breast", notes: nil)
+        let journal = [
+            WatchAction(command: .startTimer(timerID: timerID, childID: 1, activity: .feeding, start: t0)),
+            WatchAction(command: .logRecord(recordID: recordID, record: .feeding(feeding))),
+            WatchAction(command: .setTimerStart(timerID: timerID, start: switchAt)),
+        ]
+        let child = WatchState.children(snapshot: snapshot(), journal: journal)[0]
+        XCTAssertEqual(child.feedingTimer?.start, switchAt)
+
+        var session = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        session.closeCurrent(at: switchAt, recordID: recordID)
+        let reconciled = WatchState.reconcile([timerID: session], with: [timerID: child.feedingTimer!])[timerID]
+        XCTAssertEqual(reconciled?.loggedRecordIDs, [recordID])
+        XCTAssertEqual(reconciled?.start, t0)
+    }
+
     func testMovedStartAppliesToTheRunningTimer() {
         let timerID = UUID()
         let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: t0)

@@ -99,48 +99,53 @@ final class WatchStore {
         persist()
     }
 
+    /// Switch to the other side now. The side left is logged as its own feeding right away,
+    /// unless this undoes a switch made seconds ago.
     func switchSide(timerID: UUID, at date: Date = .now) {
-        guard var session = state.sessions[timerID] else { return }
-        session.switchSide(at: date)
+        guard var session = state.sessions[timerID],
+              let childID = timer(timerID)?.childID ?? child?.id else { return }
+        let commands = WatchFeedingPlan.switchSide(&session, childID: childID, at: date)
         state.sessions[timerID] = session
-        persist()
+        enqueue(commands)
     }
 
     /// The baby latched only now: count from here.
     func restartFeeding(timerID: UUID, at date: Date = .now) {
-        if var session = state.sessions[timerID] {
-            session.restart(at: date)
-            state.sessions[timerID] = session
+        guard var session = state.sessions[timerID] else {
+            enqueue(.setTimerStart(timerID: timerID, start: date))
+            return
         }
-        enqueue(.setTimerStart(timerID: timerID, start: date))
+        let commands = WatchFeedingPlan.restart(&session, at: date)
+        state.sessions[timerID] = session
+        enqueue(commands)
     }
 
-    /// Correct when a timer started.
+    /// Correct when a feeding started. After a switch that is the first side's record.
     func moveStart(timerID: UUID, to date: Date) {
-        if var session = state.sessions[timerID] {
-            session.moveStart(to: date)
-            state.sessions[timerID] = session
+        guard var session = state.sessions[timerID] else {
+            enqueue(.setTimerStart(timerID: timerID, start: date))
+            return
         }
-        enqueue(.setTimerStart(timerID: timerID, start: date))
+        let commands = WatchFeedingPlan.moveStart(&session, to: date)
+        state.sessions[timerID] = session
+        enqueue(commands)
     }
 
-    /// Log the feeding and end its timer. Returns the record ID.
+    /// Log the side that is running and end its timer. Sides left earlier are already logged.
+    /// Returns the record ID.
     @discardableResult
-    func finishFeeding(timer: TimerSummary, end: Date, method: WatchFeedingMethod) -> UUID? {
+    func finishFeeding(timer: TimerSummary, end: Date, side: BreastSide) -> UUID? {
         guard let childID = timer.childID ?? child?.id else { return nil }
-        let session = state.sessions[timer.id]
-        let start = session?.start ?? timer.start
-        let end = max(end, start)
-        let notes = method == .bothBreasts ? session.flatMap { WatchFormat.sideNotes($0, until: end) } : nil
         let recordID = UUID()
-        let feeding = WatchFeeding(childID: childID, start: start, end: end,
-                                   type: WatchFeedingType.breastMilk, method: method.rawValue, notes: notes)
-        if let side = method.side ?? session?.side(at: end) {
-            let duration = method == .bothBreasts ? session?.durations(until: end)[side] : nil
-            state.lastSides[childID] = RememberedSide(recordID: recordID, side: side, duration: duration)
+        if let session = state.sessions[timer.id] {
+            state.sessions[timer.id] = nil
+            enqueue(WatchFeedingPlan.finish(session, childID: childID, side: side, end: end, recordID: recordID))
+        } else {
+            let feeding = WatchFeeding(childID: childID, start: timer.start, end: max(end, timer.start),
+                                       type: WatchFeedingType.breastMilk,
+                                       method: WatchFeedingMethod(side: side).rawValue, notes: nil)
+            enqueue(.finishTimer(timerID: timer.id, recordID: recordID, record: .feeding(feeding)))
         }
-        state.sessions[timer.id] = nil
-        enqueue(.finishTimer(timerID: timer.id, recordID: recordID, record: .feeding(feeding)))
         return recordID
     }
 
@@ -159,9 +164,11 @@ final class WatchStore {
         return recordID
     }
 
+    /// Drop a timer. A feeding's sides already logged are deleted with it.
     func discard(timerID: UUID) {
+        let commands = state.sessions[timerID].map(WatchFeedingPlan.discard) ?? [.discardTimer(timerID: timerID)]
         state.sessions[timerID] = nil
-        enqueue(.discardTimer(timerID: timerID))
+        enqueue(commands)
     }
 
     // MARK: Delivery bookkeeping (WatchConnector)
@@ -193,10 +200,15 @@ final class WatchStore {
     // MARK: Plumbing
 
     private func enqueue(_ command: WatchAction.Command) {
-        let action = WatchAction(command: command, server: state.snapshot?.server)
-        state.journal.append(action)
+        enqueue([command])
+    }
+
+    /// Journal `commands` in order, then hand them on, so a later one never overtakes an earlier one.
+    private func enqueue(_ commands: [WatchAction.Command]) {
+        let actions = commands.map { WatchAction(command: $0, server: state.snapshot?.server) }
+        state.journal.append(contentsOf: actions)
         persist()
-        connector?.deliver(action)
+        for action in actions { connector?.deliver(action) }
     }
 
     private func persist() {
