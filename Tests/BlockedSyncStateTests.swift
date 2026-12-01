@@ -1043,6 +1043,31 @@ final class BlockedSyncStateTests: XCTestCase {
         XCTAssertTrue(((try? context.fetch(FetchDescriptor<LocalEntity>())) ?? []).isEmpty)
     }
 
+    /// A breastfeeding timer stopped while its create is out, with its start corrected after the
+    /// Stop: the server's copy is queued for deletion, and a pull before that DELETE must not put
+    /// the old start back on the draft that is still to be logged.
+    func testTimerStoppedDuringItsCreateKeepsItsCorrectedStart() async throws {
+        let timer = try XCTUnwrap(repo.create(kind: .timer, payload: ["child": 1, "name": "feeding", "start": iso]))
+        let created = #"{"id":7,"child":1,"name":"feeding","start":"2024-01-15T10:00:00-05:00"}"#
+        let corrected = try XCTUnwrap(APIDate.parse("2024-01-15T10:08:00-05:00"))
+        StubTransport.reset([.init(status: 201, body: created), .init(status: 200, body: "[]"),
+                             .init(status: 204, body: "")])
+        StubTransport.onRequest[1] = {
+            self.repo.stopTimer(timer)
+            self.repo.setTimerStart(timer, to: corrected)
+        }
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["POST"])
+        XCTAssertEqual(timer.serverID, 7)
+        XCTAssertEqual(timer.syncState, .pendingDelete, "held for its DELETE, like any stopped timer")
+        XCTAssertEqual(mutations().map(\.op), [.delete])
+        // A pull before the DELETE leaves the corrected start alone.
+        _ = LocalStore.upsertFromServer(Data(created.utf8), kind: .timer, in: context)
+        XCTAssertEqual(timer.timestamp, corrected)
+        XCTAssertEqual(timer.stoppedTimerPayload()["start"] as? String, APIDate.isoDateTime.string(from: corrected))
+    }
+
     // MARK: Sync outcome telemetry (Work Package 6)
 
     #if DEBUG

@@ -131,8 +131,11 @@ enum TimerPush {
         let stoppedTimer = entity?.kind == .timer && entity?.stoppedAt != nil
         if sent.op == .create, let serverID, entity == nil || stoppedTimer {
             if let entity {
+                // Held for the DELETE, as any stopped timer with a server copy is, so a pull
+                // before it goes out doesn't put the server's start back on the draft.
                 entity.serverID = serverID
                 entity.baseSnapshot = response
+                entity.syncState = .pendingDelete
             } else {
                 // Hidden, like any record being deleted, and holding the server id so a pull
                 // before the DELETE doesn't bring the record back as a new one.
