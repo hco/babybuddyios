@@ -25,15 +25,15 @@ enum TimerPush {
         let descriptor = FetchDescriptor<PendingMutation>(
             predicate: #Predicate { $0.localID == localID && $0.opRaw == "create" })
         guard let mutation = try? context.fetch(descriptor).first, !mutation.isBlocked,
-              let entity = LocalStore.fetch(localID: localID, in: context) else { return }
+              LocalStore.fetch(localID: localID, in: context) != nil else { return }
 
         mutation.claimedAt = .now // tell the app's push loop to skip this briefly
         try? context.save()
 
+        let sent = Sent(mutation)
         do {
-            let response = try await client.createRaw(path: mutation.kind.path, body: mutation.payload)
-            reconcile(response, into: entity)
-            context.delete(mutation)
+            let response = try await client.createRaw(path: sent.kind.path, body: sent.payload)
+            settle(sent, response: response, in: context)
             try? context.save()
         } catch {
             mutation.claimedAt = nil // release so the app retries on its next sync
@@ -74,6 +74,97 @@ enum TimerPush {
             mutation.claimedAt = nil
         }
         try? context.save()
+    }
+
+    /// A create or update as it went out: the queue row may change, or go, while it is on its way.
+    struct Sent {
+        let mutationID: UUID
+        let localID: UUID
+        let kind: EntityKind
+        let op: MutationOp
+        let payload: Data
+        let createdAt: Date
+
+        @MainActor init(_ mutation: PendingMutation) {
+            mutationID = mutation.id
+            localID = mutation.localID
+            kind = mutation.kind
+            op = mutation.op
+            payload = mutation.payload
+            createdAt = mutation.createdAt
+        }
+    }
+
+    /// Settle a create or update the server answered with `response`. Shared with `SyncEngine`.
+    ///
+    /// The app keeps working while a request is out, so the queue may have moved on by the time the
+    /// answer lands:
+    /// - The row's payload changed (an edit coalesced into it): the server holds what was sent, not
+    ///   what the record says now. The row stays queued, as an update of the server's copy, and the
+    ///   record keeps its newer fields.
+    /// - The row was replaced (a delete queued meanwhile): that row now acts on the server's copy.
+    /// - The record was deleted here before its create was answered, or the timer it created was
+    ///   stopped: the server's copy is unwanted, so its DELETE is queued in the create's place.
+    @MainActor
+    static func settle(_ sent: Sent, response: Data, in context: ModelContext) {
+        let body = (try? JSONSerialization.jsonObject(with: response) as? [String: Any]) ?? [:]
+        let serverID = body["id"] as? Int
+        let entity = LocalStore.fetch(localID: sent.localID, in: context)
+        let localID = sent.localID
+        let pending = (try? context.fetch(FetchDescriptor<PendingMutation>(
+            predicate: #Predicate { $0.localID == localID }))) ?? []
+
+        if let mutation = pending.first(where: { $0.id == sent.mutationID }) {
+            guard mutation.payload != sent.payload else {
+                if let entity { reconcile(response, into: entity) }
+                context.delete(mutation)
+                return
+            }
+            mutation.claimedAt = nil
+            actOnServerCopy(mutation, response: response, serverID: serverID, entity: entity)
+            return
+        }
+        if let replacement = pending.first {
+            actOnServerCopy(replacement, response: response, serverID: serverID, entity: entity)
+            return
+        }
+        let stoppedTimer = entity?.kind == .timer && entity?.stoppedAt != nil
+        if sent.op == .create, let serverID, entity == nil || stoppedTimer {
+            if let entity {
+                // Held for the DELETE, as any stopped timer with a server copy is, so a pull
+                // before it goes out doesn't put the server's start back on the draft.
+                entity.serverID = serverID
+                entity.baseSnapshot = response
+                entity.syncState = .pendingDelete
+            } else {
+                // Hidden, like any record being deleted, and holding the server id so a pull
+                // before the DELETE doesn't bring the record back as a new one.
+                context.insert(LocalEntity(
+                    localID: sent.localID, kind: sent.kind, serverID: serverID,
+                    childID: sent.kind.childID(from: body), timestamp: sent.kind.timestamp(from: body),
+                    payload: response, syncState: .pendingDelete, baseSnapshot: response))
+            }
+            context.insert(PendingMutation(
+                localID: sent.localID, kind: sent.kind, op: .delete, payload: Data("{}".utf8),
+                baseSnapshot: response, serverID: serverID, createdAt: sent.createdAt))
+            return
+        }
+        if let entity { reconcile(response, into: entity) }
+    }
+
+    /// Point a queued row at the server copy the answered write made: a create becomes an update
+    /// of it, so it isn't posted twice. The record keeps its own, newer fields.
+    @MainActor
+    private static func actOnServerCopy(_ mutation: PendingMutation, response: Data, serverID: Int?,
+                                        entity: LocalEntity?) {
+        if mutation.op == .create {
+            mutation.opRaw = MutationOp.update.rawValue
+            if entity?.syncState == .pendingCreate { entity?.syncState = .pendingUpdate }
+        }
+        if let serverID { mutation.serverID = serverID }
+        mutation.baseSnapshot = response
+        if let serverID { entity?.serverID = serverID }
+        entity?.baseSnapshot = response
     }
 
     /// Apply an authoritative server response onto a cached entity after a create. Shared with

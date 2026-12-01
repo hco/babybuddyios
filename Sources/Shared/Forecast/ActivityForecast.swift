@@ -15,6 +15,8 @@ struct ForecastRecord: Equatable, Sendable {
     var nap: Bool?
     var excluded = false
     var conflicted = false
+    /// A feeding of breast milk: only those are side segments, merged when they touch.
+    var breastMilk = false
 }
 
 struct ForecastTimer: Sendable {
@@ -107,7 +109,7 @@ struct ForecastEngine {
                 ForecastCue(kind: $0, state: .inProgress)
             })
         }
-        let feeds = unique(mine.filter { $0.kind == .feeding })
+        let feeds = Self.mergingTouching(unique(mine.filter { $0.kind == .feeding }))
         let sleeps = unique(mine.filter { $0.kind == .sleep })
         let changes = unique(mine.filter { $0.kind == .change })
         var cues: [ForecastCue] = []
@@ -136,6 +138,26 @@ struct ForecastEngine {
             let key = "\($0.start.timeIntervalSince1970)|\($0.end?.timeIntervalSince1970 ?? -1)|\($0.nap.map(String.init) ?? "unknown")|\($0.conflicted)"
             return seen.insert(key).inserted
         }
+    }
+
+    /// Side segments of one breastfeeding are separate breast-milk feedings that touch: each starts
+    /// where the last ended. Joined into one record, they count as one meal and not as intervals of
+    /// a few minutes. Any other feeding, and one being deleted, stays as it is. Expects records
+    /// sorted by start.
+    static func mergingTouching(_ feeds: [ForecastRecord]) -> [ForecastRecord] {
+        var merged: [ForecastRecord] = []
+        for feed in feeds {
+            if var previous = merged.last, let end = previous.end,
+               previous.breastMilk, feed.breastMilk, !previous.excluded, !feed.excluded,
+               abs(feed.start.timeIntervalSince(end)) <= 1 {
+                previous.end = feed.end
+                previous.conflicted = previous.conflicted || feed.conflicted
+                merged[merged.count - 1] = previous
+            } else {
+                merged.append(feed)
+            }
+        }
+        return merged
     }
 
     private func valid(_ record: ForecastRecord, now: Date) -> Bool {

@@ -1,29 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ %lld min, %@ %lld min": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ %lld min, %@ %lld min"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ %2$lld Min., %3$@ %4$lld Min."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ %2$lld min, %3$@ %4$lld min"
-          }
-        }
-      }
-    },
     "%@ %lld · %@ %lld min": {
       "extractionState": "manual",
       "localizations": {
@@ -378,29 +355,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Baby Buddy"
-          }
-        }
-      }
-    },
-    "Both": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Both"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beide"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Os dois"
           }
         }
       }
@@ -1438,6 +1392,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salvo"
+          }
+        }
+      }
+    },
+    "Sides already saved are deleted too.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sides already saved are deleted too."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereits gespeicherte Seiten werden auch gelöscht."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os lados já salvos também serão excluídos."
           }
         }
       }

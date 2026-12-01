@@ -15,7 +15,9 @@ enum ForecastCache {
             guard let start = time else { return nil }
             return ForecastRecord(id: entity.localID, childID: child, kind: kind, start: start,
                                   end: dates.end, nap: entity.payloadObject["nap"] as? Bool,
-                                  excluded: entity.syncState == .pendingDelete, conflicted: entity.syncState == .conflicted)
+                                  excluded: entity.syncState == .pendingDelete, conflicted: entity.syncState == .conflicted,
+                                  breastMilk: kind == .feeding
+                                      && entity.payloadObject["type"] as? String == FeedingType.breastMilk.rawValue)
         }
     }
     static func timers(_ entities: [LocalEntity]) -> [ForecastTimer] {

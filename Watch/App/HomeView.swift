@@ -96,7 +96,7 @@ struct RunningTimerCard: View {
                             .accessibilityLabel(WatchFormat.sideName(session.currentSide))
                     }
                 }
-                Text(timer.start, style: .timer)
+                Text(WatchState.runningSince(timer, session: session), style: .timer)
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(tint)

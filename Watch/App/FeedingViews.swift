@@ -104,7 +104,8 @@ struct FeedingView: View {
                         .font(.title3.bold())
                         .foregroundStyle(WatchTheme.color(for: session.currentSide))
                 }
-                Text(timer.start, style: .timer)
+                // The whole feeding: the timer itself starts again at every switch.
+                Text(WatchState.runningSince(timer, session: session), style: .timer)
                     .font(.system(size: 44, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.feeding)
@@ -124,8 +125,10 @@ struct FeedingView: View {
         }
         .navigationTitle("Breastfeed")
         .sheet(isPresented: $adjustingStart) {
-            TimeAdjustView(title: "Started at", original: timer.start,
-                           range: min(timer.start, .now).addingTimeInterval(-60 * 60)...Date.now) { date in
+            // After a switch this moves the first side's record, so it shows that start.
+            let start = session?.start ?? timer.start
+            TimeAdjustView(title: "Started at", original: start,
+                           range: startRange(start, session: session)) { date in
                 store.moveStart(timerID: timerID, to: date)
             }
         }
@@ -137,27 +140,32 @@ struct FeedingView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Nothing is saved.")
+            if session?.loggedRecordIDs.isEmpty == false {
+                Text("Sides already saved are deleted too.")
+            } else {
+                Text("Nothing is saved.")
+            }
         }
     }
 
     @ViewBuilder
     private func controls(_ timer: TimerSummary, session: BreastfeedingSession?) -> some View {
         if let session {
-            TimelineView(.periodic(from: timer.start, by: 5)) { context in
-                if context.date.timeIntervalSince(timer.start) < Self.restartWindow {
-                    BigButton(title: "Latched just now", systemImage: "arrow.counterclockwise",
-                              tint: WatchTheme.feeding, prominent: false) {
-                        store.restartFeeding(timerID: timerID)
-                        Haptics.start()
+            if !session.hasSwitched {
+                TimelineView(.periodic(from: session.start, by: 5)) { context in
+                    if context.date.timeIntervalSince(session.start) < Self.restartWindow {
+                        BigButton(title: "Latched just now", systemImage: "arrow.counterclockwise",
+                                  tint: WatchTheme.feeding, prominent: false) {
+                            store.restartFeeding(timerID: timerID)
+                            Haptics.start()
+                        }
                     }
                 }
             }
             BigButton(title: session.currentSide == .left ? "Switch to right" : "Switch to left",
                       systemImage: "arrow.left.arrow.right",
                       tint: WatchTheme.color(for: session.currentSide.other), prominent: false) {
-                store.switchSide(timerID: timerID)
-                Haptics.click()
+                if store.switchSide(timerID: timerID) { Haptics.click() }
             }
         } else {
             Text("Which side?").font(.footnote).foregroundStyle(.secondary)
@@ -181,6 +189,16 @@ struct FeedingView: View {
             .font(.footnote)
     }
 
+    /// The first record ends a second before the next one starts at the latest, so the picker
+    /// never offers a time that gets clamped.
+    private func startRange(_ start: Date, session: BreastfeedingSession?) -> ClosedRange<Date> {
+        var latest = Date.now
+        if let session, session.segments.count >= 2, session.segments[0].recordID != nil {
+            latest = min(latest, session.segments[1].start.addingTimeInterval(-1))
+        }
+        return min(start, latest).addingTimeInterval(-60 * 60)...latest
+    }
+
     private func totals(_ session: BreastfeedingSession, at date: Date) -> String {
         let durations = session.durations(until: date)
         return BreastSide.allCases
@@ -195,7 +213,7 @@ struct FeedingFinishView: View {
     @Environment(WatchStore.self) private var store
     @Environment(WatchRouter.self) private var router
     @State private var end = Date.now
-    @State private var method: WatchFeedingMethod?
+    @State private var side: BreastSide?
     @State private var adjustingEnd = false
     @State private var saved: String?
 
@@ -211,8 +229,9 @@ struct FeedingFinishView: View {
 
     private func form(_ timer: TimerSummary) -> some View {
         let session = store.session(for: timerID)
-        let start = session?.start ?? timer.start
-        let chosen = method ?? session?.method(until: end)
+        // Sides left earlier are already saved: this saves the one that is running.
+        let start = session?.currentSegmentStart ?? timer.start
+        let chosen = side ?? session?.currentSide
         return ScrollView {
             VStack(spacing: 8) {
                 Text(WatchFormat.minutes(end.timeIntervalSince(start)))
@@ -221,16 +240,13 @@ struct FeedingFinishView: View {
                 Text("\(start, style: .time) – \(end, style: .time)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                if let session, let notes = WatchFormat.sideNotes(session, until: end) {
-                    Text(notes).font(.footnote).foregroundStyle(.secondary)
-                }
-                MethodPicker(selection: Binding(get: { chosen }, set: { method = $0 }))
+                SidePicker(selection: Binding(get: { chosen }, set: { side = $0 }))
                 Button { adjustingEnd = true } label: {
                     Label(endLabel, systemImage: "clock").font(.footnote)
                 }
                 .buttonStyle(.bordered)
                 BigButton(title: "Save", systemImage: "checkmark", tint: WatchTheme.feeding) {
-                    save(timer, method: chosen)
+                    save(timer, side: chosen)
                 }
                 .primaryHandGesture()
                 .disabled(chosen == nil)
@@ -251,41 +267,39 @@ struct FeedingFinishView: View {
             : String(localized: "Ended \(end.formatted(date: .omitted, time: .shortened))")
     }
 
-    private func save(_ timer: TimerSummary, method: WatchFeedingMethod?) {
-        let start = store.session(for: timerID)?.start ?? timer.start
-        guard let method, store.finishFeeding(timer: timer, end: end, method: method) != nil else { return }
+    private func save(_ timer: TimerSummary, side: BreastSide?) {
+        let start = store.session(for: timerID)?.currentSegmentStart ?? timer.start
+        guard let side, store.finishFeeding(timer: timer, end: end, side: side) != nil else { return }
         Haptics.success()
-        saved = [WatchFormat.minutes(end.timeIntervalSince(start)), WatchFormat.methodName(method)]
-            .compactMap { $0 }
+        saved = [WatchFormat.minutes(max(0, end.timeIntervalSince(start))), WatchFormat.sideName(side)]
             .joined(separator: " · ")
     }
 }
 
-private struct MethodPicker: View {
-    @Binding var selection: WatchFeedingMethod?
+private struct SidePicker: View {
+    @Binding var selection: BreastSide?
 
     var body: some View {
         HStack(spacing: 4) {
-            option(.leftBreast, label: WatchFormat.sideLetter(.left), tint: WatchTheme.left)
-            option(.rightBreast, label: WatchFormat.sideLetter(.right), tint: WatchTheme.right)
-            option(.bothBreasts, label: String(localized: "Both"), tint: WatchTheme.feeding)
+            ForEach(BreastSide.allCases, id: \.self) { option($0) }
         }
     }
 
-    private func option(_ method: WatchFeedingMethod, label: String, tint: Color) -> some View {
-        let isOn = selection == method
+    private func option(_ side: BreastSide) -> some View {
+        let isOn = selection == side
+        let tint = WatchTheme.color(for: side)
         return Button {
-            selection = method
+            selection = side
             Haptics.click()
         } label: {
-            Text(label)
+            Text(WatchFormat.sideLetter(side))
                 .font(.headline)
                 .foregroundStyle(isOn ? Color.black : tint)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(isOn ? tint : tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(WatchFormat.methodName(method) ?? label)
+        .accessibilityLabel(WatchFormat.sideName(side))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

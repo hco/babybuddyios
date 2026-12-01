@@ -23,6 +23,9 @@ struct EntityEditorView: View {
     /// Set when this editor is converting a stopped timer into an activity. Pre-fills
     /// start = timer.start, end = its Stop, and routes Save through ``LocalRepository/convertTimer``.
     let sourceTimer: LocalEntity?
+    /// The method a converted feeding starts with: the side a breastfeeding started on Home was
+    /// running on when it stopped.
+    let sourceMethod: FeedingMethod?
     /// Set when logging the next dose from a medication reminder: a new record pre-filled from this
     /// one, timed now.
     let template: LocalEntity?
@@ -44,11 +47,12 @@ struct EntityEditorView: View {
     private var children: [LocalEntity]
 
     init(kind: EntityKind, childID: Int, entity: LocalEntity? = nil, sourceTimer: LocalEntity? = nil,
-         template: LocalEntity? = nil, source: Analytics.ActivitySource = .editor,
-         onClose: (() -> Void)? = nil) {
+         sourceMethod: FeedingMethod? = nil, template: LocalEntity? = nil,
+         source: Analytics.ActivitySource = .editor, onClose: (() -> Void)? = nil) {
         self.childID = childID
         self.entity = entity
         self.sourceTimer = sourceTimer
+        self.sourceMethod = sourceMethod
         self.template = template
         self.source = source
         self.onClose = onClose
@@ -956,6 +960,10 @@ struct EntityEditorView: View {
             // Converting: inherit the timer's start, end the activity when Stop was tapped.
             if let s = timer.payloadObject["start"] as? String, let d = APIDate.parse(s) { start = d }
             end = timer.stoppedAt ?? Date()
+            if let sourceMethod {
+                feedingType = .breastMilk
+                feedingMethod = sourceMethod
+            }
             return
         }
         // A template (the dose a reminder was about) fills the form like an edit, but stays a new

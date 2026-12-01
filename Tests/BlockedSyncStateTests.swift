@@ -15,12 +15,15 @@ private final class StubTransport: URLProtocol {
     static var onFirstRequest: (@MainActor () -> Void)?
     /// Holds the next reply until this is true (checked on the main actor), for up to five seconds.
     static var holdReplyUntil: (@MainActor () -> Bool)?
+    /// Runs on the main actor when the request with this 1-based number arrives, before its reply.
+    static var onRequest: [Int: @MainActor () -> Void] = [:]
 
     static func reset(_ replies: [Reply]) {
         self.replies = replies
         self.requests = []
         self.onFirstRequest = nil
         self.holdReplyUntil = nil
+        self.onRequest = [:]
     }
 
     /// A client wired to this stub. The base URL is never reached — every request is intercepted.
@@ -36,6 +39,9 @@ private final class StubTransport: URLProtocol {
 
     override func startLoading() {
         Self.requests.append((request.httpMethod ?? "?", request.url?.absoluteString ?? "?"))
+        if let hook = Self.onRequest.removeValue(forKey: Self.requests.count) {
+            DispatchQueue.main.sync { MainActor.assumeIsolated { hook() } }
+        }
         if let hook = Self.onFirstRequest {
             Self.onFirstRequest = nil
             DispatchQueue.main.sync { MainActor.assumeIsolated { hook() } }
@@ -941,6 +947,125 @@ final class BlockedSyncStateTests: XCTestCase {
                        "the change queued mid-sync went out in a second pass")
         XCTAssertTrue(mutations().isEmpty, "nothing is left waiting for a later sync")
         XCTAssertFalse(engine.pendingSync)
+    }
+
+    // MARK: Changes made while a write is out
+
+    /// The Home screen moves a breastfeeding timer's start at every side switch and on Undo, so a
+    /// second move can land while the first one's PATCH is out. The answer to the first must not
+    /// put the timer back at the start it carried, nor drop the second move.
+    func testTimerMovedDuringItsPatchKeepsTheNewStartAndPushesIt() async throws {
+        let s0 = #"{"id":7,"child":1,"name":"Breastfeeding","start":"2024-01-15T10:00:00-05:00"}"#
+        let s1 = #"{"id":7,"child":1,"name":"Breastfeeding","start":"2024-01-15T10:05:00-05:00"}"#
+        let s2 = #"{"id":7,"child":1,"name":"Breastfeeding","start":"2024-01-15T09:55:00-05:00"}"#
+        let timer = LocalEntity(kind: .timer, serverID: 7, childID: 1,
+                                timestamp: try XCTUnwrap(APIDate.parse("2024-01-15T10:00:00-05:00")),
+                                payload: Data(s0.utf8), syncState: .synced)
+        timer.baseSnapshot = Data(s0.utf8)
+        context.insert(timer)
+        try context.save()
+        let moved = try XCTUnwrap(APIDate.parse("2024-01-15T10:05:00-05:00"))
+        let undone = try XCTUnwrap(APIDate.parse("2024-01-15T09:55:00-05:00"))
+        repo.setTimerStart(timer, to: moved)
+
+        StubTransport.reset([.init(status: 200, body: s0), .init(status: 200, body: s1),
+                             .init(status: 200, body: s1), .init(status: 200, body: s2)])
+        StubTransport.onRequest[2] = { self.repo.setTimerStart(timer, to: undone) } // during the PATCH
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["GET", "PATCH"])
+        XCTAssertEqual(timer.timestamp, undone, "the answer to the first move doesn't undo the second")
+        XCTAssertEqual(timer.syncState, .pendingUpdate)
+        XCTAssertEqual(mutations().count, 1, "the second move is still queued")
+        XCTAssertEqual(mutations().first?.op, .update)
+        XCTAssertEqual(mutations().first?.baseSnapshot, Data(s1.utf8), "based on what the server now holds")
+
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["GET", "PATCH", "GET", "PATCH"])
+        XCTAssertTrue(mutations().isEmpty)
+        XCTAssertEqual(timer.timestamp, undone)
+        XCTAssertEqual(timer.syncState, .synced)
+    }
+
+    /// A side logged at a switch can have its end moved while its create is out. The record is
+    /// then on the server with the old end, so the move goes out as an update of it.
+    func testRecordEditedDuringItsCreateIsUpdatedAfterward() async throws {
+        let entity = try XCTUnwrap(repo.create(kind: .feeding, payload: ["child": 1, "start": iso]))
+        let created = #"{"id":42,"child":1,"start":"2024-01-15T10:00:00-05:00"}"#
+        StubTransport.reset([.init(status: 201, body: created), .init(status: 200, body: created),
+                             .init(status: 200, body: #"{"id":42,"child":1,"start":"2024-01-15T10:00:00-05:00","notes":"moved"}"#)])
+        StubTransport.onRequest[1] = {
+            self.repo.update(entity, payload: ["child": 1, "start": self.iso, "notes": "moved"])
+        }
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["POST"])
+        XCTAssertEqual(entity.serverID, 42)
+        XCTAssertEqual(entity.payloadObject["notes"] as? String, "moved", "the edit isn't overwritten")
+        XCTAssertEqual(mutations().map(\.op), [.update], "not posted a second time")
+        XCTAssertEqual(mutations().first?.serverID, 42)
+
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["POST", "GET", "PATCH"])
+        XCTAssertTrue(StubTransport.requests[2].url.hasSuffix("/42/"))
+        XCTAssertTrue(mutations().isEmpty)
+        XCTAssertEqual(entity.syncState, .synced)
+        XCTAssertEqual(entity.payloadObject["notes"] as? String, "moved")
+    }
+
+    /// Undo right after a switch deletes the side it logged, maybe while that create is out. The
+    /// server's copy must go too, or it stays behind and the feeding logged next overlaps it.
+    func testRecordDeletedDuringItsCreateIsDeletedOnTheServer() async throws {
+        let entity = try XCTUnwrap(repo.create(kind: .feeding, payload: ["child": 1, "start": iso]))
+        let localID = entity.localID
+        let created = #"{"id":42,"child":1,"start":"2024-01-15T10:00:00-05:00"}"#
+        StubTransport.reset([.init(status: 201, body: created), .init(status: 200, body: created),
+                             .init(status: 204, body: "")])
+        StubTransport.onRequest[1] = { self.repo.delete(entity) }
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["POST"])
+        XCTAssertEqual(mutations().map(\.op), [.delete], "the server's copy is queued for deletion")
+        XCTAssertEqual(mutations().first?.serverID, 42)
+        // A pull before the DELETE finds the record held for deletion, not missing.
+        let held = try XCTUnwrap(LocalStore.upsertFromServer(Data(created.utf8), kind: .feeding, in: context))
+        XCTAssertEqual(held.localID, localID)
+        XCTAssertEqual(held.syncState, .pendingDelete)
+        XCTAssertEqual(((try? context.fetch(FetchDescriptor<LocalEntity>())) ?? []).count, 1)
+
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["POST", "GET", "DELETE"])
+        XCTAssertTrue(StubTransport.requests[2].url.hasSuffix("/42/"))
+        XCTAssertTrue(mutations().isEmpty)
+        XCTAssertTrue(((try? context.fetch(FetchDescriptor<LocalEntity>())) ?? []).isEmpty)
+    }
+
+    /// A breastfeeding timer stopped while its create is out, with its start corrected after the
+    /// Stop: the server's copy is queued for deletion, and a pull before that DELETE must not put
+    /// the old start back on the draft that is still to be logged.
+    func testTimerStoppedDuringItsCreateKeepsItsCorrectedStart() async throws {
+        let timer = try XCTUnwrap(repo.create(kind: .timer, payload: ["child": 1, "name": "feeding", "start": iso]))
+        let created = #"{"id":7,"child":1,"name":"feeding","start":"2024-01-15T10:00:00-05:00"}"#
+        let corrected = try XCTUnwrap(APIDate.parse("2024-01-15T10:08:00-05:00"))
+        StubTransport.reset([.init(status: 201, body: created), .init(status: 200, body: "[]"),
+                             .init(status: 204, body: "")])
+        StubTransport.onRequest[1] = {
+            self.repo.stopTimer(timer)
+            self.repo.setTimerStart(timer, to: corrected)
+        }
+        await engine.sync()
+
+        XCTAssertEqual(StubTransport.requests.map(\.method), ["POST"])
+        XCTAssertEqual(timer.serverID, 7)
+        XCTAssertEqual(timer.syncState, .pendingDelete, "held for its DELETE, like any stopped timer")
+        XCTAssertEqual(mutations().map(\.op), [.delete])
+        // A pull before the DELETE leaves the corrected start alone.
+        _ = LocalStore.upsertFromServer(Data(created.utf8), kind: .timer, in: context)
+        XCTAssertEqual(timer.timestamp, corrected)
+        XCTAssertEqual(timer.stoppedTimerPayload()["start"] as? String, APIDate.isoDateTime.string(from: corrected))
     }
 
     // MARK: Sync outcome telemetry (Work Package 6)

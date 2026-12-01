@@ -22,6 +22,8 @@ struct ComplicationEntry: TimelineEntry {
     var lastSideDuration: TimeInterval? = nil
     /// The side of the running feeding, when the watch knows it.
     let runningSide: BreastSide?
+    /// Where the running feeding's time counts from: its start, not the last switch.
+    var runningSince: Date? = nil
 
     static let placeholder = ComplicationEntry(date: .now, child: nil, lastSide: nil, runningSide: nil)
 }
@@ -44,12 +46,12 @@ struct ComplicationProvider: TimelineProvider {
 
     private func entry(at date: Date, state: WatchPersistedState) -> ComplicationEntry {
         let child = state.selectedChild
-        let remembered = child.flatMap { state.lastSides[$0.id] }
-        let lastSide = child.flatMap { WatchState.lastSide(of: $0.lastFeeding, remembered: remembered) }
-        let lastSideDuration = child.flatMap { WatchState.lastSideDuration(of: $0.lastFeeding, remembered: remembered) }
+        let lastSide = child.flatMap { WatchState.lastSide(of: $0.lastFeeding) }
+        let lastSideDuration = child.flatMap { WatchState.lastSideDuration(of: $0.lastFeeding) }
         let runningSide = child?.feedingTimer.flatMap { state.sessions[$0.id]?.side(at: date) }
+        let runningSince = child?.feedingTimer.map { WatchState.runningSince($0, session: state.sessions[$0.id]) }
         return ComplicationEntry(date: date, child: child, lastSide: lastSide, lastSideDuration: lastSideDuration,
-                                 runningSide: runningSide)
+                                 runningSide: runningSide, runningSince: runningSince)
     }
 }
 
@@ -74,6 +76,8 @@ struct FeedingComplicationView: View {
 
     private var timer: TimerSummary? { entry.child?.feedingTimer }
     private var last: FeedingSummary? { entry.child?.lastFeeding }
+    /// The running feeding's start, which stays put through side switches.
+    private func since(_ timer: TimerSummary) -> Date { entry.runningSince ?? timer.start }
 
     var body: some View {
         switch family {
@@ -118,7 +122,7 @@ struct FeedingComplicationView: View {
     @ViewBuilder
     private var valueText: some View {
         if let timer {
-            Text(timer.start, style: .timer).monospacedDigit()
+            Text(since(timer), style: .timer).monospacedDigit()
         } else if let last {
             Text(WatchFormat.compactAge(since: last.end, now: entry.date))
         } else {
@@ -127,7 +131,7 @@ struct FeedingComplicationView: View {
     }
 
     private var cornerLabel: Text {
-        if let timer { return Text(timer.start, style: .timer) }
+        if let timer { return Text(since(timer), style: .timer) }
         guard let last else { return Text("Breastfeed") }
         let age = WatchFormat.compactAge(since: last.end, now: entry.date)
         if let side = entry.lastSide { return Text(verbatim: "\(WatchFormat.sideLetter(side)) \(age)") }
@@ -137,7 +141,7 @@ struct FeedingComplicationView: View {
     @ViewBuilder
     private var inlineText: some View {
         if let timer {
-            Text("Feeding \(Text(timer.start, style: .timer))")
+            Text("Feeding \(Text(since(timer), style: .timer))")
         } else if let last {
             let age = WatchFormat.compactAge(since: last.end, now: entry.date)
             if let side = entry.lastSide {
@@ -160,7 +164,7 @@ struct FeedingComplicationView: View {
     @ViewBuilder
     private var rectangularLines: some View {
         if let timer {
-            Text(timer.start, style: .timer)
+            Text(since(timer), style: .timer)
                 .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .monospacedDigit()
             if let side = entry.runningSide {
@@ -276,7 +280,7 @@ struct StatusComplicationView: View {
                 .widgetAccentable()
             row(glyph: "glyph_feeding", tint: WatchTheme.feeding) {
                 if let timer = entry.child?.feedingTimer {
-                    Text(timer.start, style: .timer).monospacedDigit()
+                    Text(entry.runningSince ?? timer.start, style: .timer).monospacedDigit()
                 } else if let last = entry.child?.lastFeeding {
                     Text(verbatim: feedingLine(last))
                 } else {

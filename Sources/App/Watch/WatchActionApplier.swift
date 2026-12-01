@@ -84,6 +84,20 @@ struct WatchActionApplier {
             }
             return true
 
+        case let .logRecord(recordID, record):
+            guard LocalStore.fetch(localID: recordID, in: context) == nil else { return false }
+            let (path, payload) = WatchAPI.record(record)
+            let kind = EntityKind.allCases.first { $0.path == path } ?? .feeding
+            return repo.create(kind: kind, payload: payload, source: .watch, localID: recordID) != nil
+
+        case let .setRecordTimes(recordID, start, end):
+            guard let entity = LocalStore.fetch(localID: recordID, in: context),
+                  entity.syncState != .pendingDelete else { return false }
+            var payload = entity.payloadObject
+            for (key, value) in WatchAPI.times(start: start, end: end) { payload[key] = value }
+            repo.update(entity, payload: payload)
+            return true
+
         case let .discardTimer(timerID):
             guard let timer = LocalStore.fetch(localID: timerID, in: context), timer.kind == .timer
             else { return false }

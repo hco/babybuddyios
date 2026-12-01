@@ -137,7 +137,15 @@ struct BreastfeedingStartCard: View {
 struct BreastfeedingHero: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let session: BreastfeedingSession
-    var onChange: (BreastfeedingSession) -> Void
+    // Each returns whether it changed anything, so the notice only tells of what happened.
+    /// The other side right after the start: the wrong side was tapped, which is not a switch.
+    var onCorrectSide: (BreastSide) -> Bool
+    /// Switched at that time: the side left is logged then.
+    var onSwitch: (Date) -> Bool
+    /// Take the last switch back, and the record it logged.
+    var onUndoSwitch: () -> Bool
+    /// The last switch happened at that time instead.
+    var onMoveSwitch: (Date) -> Bool
     var onEditStart: () -> Void
     var onRestart: () -> Void
     var onDone: () -> Void
@@ -147,9 +155,9 @@ struct BreastfeedingHero: View {
         /// Just started: offer the other side, in case the wrong one was tapped.
         case started
         /// The side was corrected right after the start, which is not a switch.
-        case corrected(previous: BreastfeedingSession)
+        case corrected(previous: BreastSide)
         /// Switched sides at `at`, or `back` minutes before it.
-        case switched(previous: BreastfeedingSession, at: Date, back: Int)
+        case switched(at: Date, back: Int)
     }
 
     @State private var notice: Notice?
@@ -265,16 +273,12 @@ struct BreastfeedingHero: View {
 
     private func tap(_ side: BreastSide) {
         guard side != session.currentSide else { return }
-        let previous = session
         if isEarly {
-            onChange(BreastfeedingSession(timerID: session.timerID, side: side, start: session.start))
-            notice = .corrected(previous: previous)
+            let previous = session.currentSide
+            if onCorrectSide(side) { notice = .corrected(previous: previous) }
         } else {
             let now = Date.now
-            var next = session
-            next.switchSide(at: now)
-            onChange(next)
-            notice = .switched(previous: previous, at: now, back: 0)
+            if onSwitch(now) { notice = .switched(at: now, back: 0) }
         }
     }
 
@@ -302,7 +306,7 @@ struct BreastfeedingHero: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Hide"))
                 }
-                if case let .switched(_, _, back) = notice {
+                if case let .switched(_, back) = notice {
                     Text("Switched earlier?").font(.footnote).foregroundStyle(Color.white.opacity(0.75))
                     HStack(spacing: 8) {
                         ForEach([1, 3, 5], id: \.self) { minutes in
@@ -325,9 +329,10 @@ struct BreastfeedingHero: View {
         switch notice {
         case .started: return String(localized: "\(side) started")
         case .corrected: return String(localized: "Corrected to \(side.lowercased())")
-        case let .switched(_, at, back):
+        case let .switched(_, back):
             if back > 0 {
-                let time = at.addingTimeInterval(-Double(back) * 60).formatted(date: .omitted, time: .shortened)
+                // Where the switch is now, which a short side left can hold back.
+                let time = session.currentSegmentStart.formatted(date: .omitted, time: .shortened)
                 return String(localized: "\(side) since \(time)")
             }
             return String(localized: "Switched to \(side.lowercased())")
@@ -357,9 +362,9 @@ struct BreastfeedingHero: View {
                     .fixedSize()
             }
             .buttonStyle(.plain)
-        case let .corrected(previous), let .switched(previous, _, _):
+        case .corrected, .switched:
             Button {
-                onChange(previous)
+                if case let .corrected(previous) = notice { _ = onCorrectSide(previous) } else { _ = onUndoSwitch() }
                 self.notice = nil
             } label: {
                 Text("Undo")
@@ -375,12 +380,11 @@ struct BreastfeedingHero: View {
 
     private func chip(minutes: Int, selected: Bool) -> some View {
         Button {
-            guard case let .switched(previous, at, back) = notice else { return }
+            guard case let .switched(at, back) = notice else { return }
             let chosen = back == minutes ? 0 : minutes
-            var next = previous
-            next.switchSide(at: at.addingTimeInterval(-Double(chosen) * 60))
-            onChange(next)
-            notice = .switched(previous: previous, at: at, back: chosen)
+            if onMoveSwitch(at.addingTimeInterval(-Double(chosen) * 60)) {
+                notice = .switched(at: at, back: chosen)
+            }
         } label: {
             Text("\(minutes) min ago")
                 .font(.footnote.weight(selected ? .bold : .semibold))
@@ -406,7 +410,11 @@ struct BreastfeedingHero: View {
             }
             .buttonStyle(BBFilledButton(background: BBColor.success, foreground: .white))
             .accessibilityLabel(String(localized: "Finish breastfeeding"))
-            Button(action: onRestart) {
+            Button {
+                onRestart()
+                // The switch the notice would undo or move is no longer the running side's start.
+                notice = nil
+            } label: {
                 Text("Not latched yet? Restart")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(BBColor.brandAccent)
@@ -542,15 +550,18 @@ struct MinuteStepper: View {
 
 /// A breastfeeding Done logged, for the sheet that confirms it.
 struct SavedFeeding: Identifiable {
+    /// The feeding Done logged: the last side.
     let recordID: UUID
+    /// Every side of it, logged at its switch or at Done, the last one included.
+    let recordIDs: [UUID]
     let childID: Int
     let session: BreastfeedingSession
     let end: Date
     var id: UUID { recordID }
 }
 
-/// After Done: what was saved, with a way to fix the sides, log a diaper at the same time, or
-/// take the feeding back.
+/// After Done: what was saved, with a way to log a diaper at the same time or take the feeding
+/// back. A single side is corrected from the Timeline.
 struct FeedingSavedSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -559,40 +570,16 @@ struct FeedingSavedSheet: View {
     /// The record was edited or deleted, so the caller can sync.
     var onChange: () -> Void
 
-    @State private var sides: HomeLog.Sides
-    @State private var first: BreastSide
-    @State private var switchAt: Date
-    @State private var edited = false
-    @State private var fixing = false
     @State private var diaper: (id: UUID, kind: HomeLog.Diaper)?
 
-    init(saved: SavedFeeding, onChange: @escaping () -> Void) {
-        self.saved = saved
-        self.onChange = onChange
-        let session = saved.session
-        let method = session.method(until: saved.end)
-        _sides = State(initialValue: method == .bothBreasts ? .both : (method.side == .right ? .right : .left))
-        let first = session.side(at: session.start)
-        _first = State(initialValue: first)
-        let firstSwitch = session.segments.dropFirst().first?.start
-        _switchAt = State(initialValue: firstSwitch.map { min($0, saved.end) }
-            ?? session.start.addingTimeInterval(saved.end.timeIntervalSince(session.start) / 2))
-    }
-
-    private var start: Date { saved.session.start }
-
-    /// The sides as they are now: as tracked, until someone fixes them here.
-    private var session: BreastfeedingSession {
-        edited ? HomeLog.session(start: start, end: saved.end, sides: sides, first: first, switchAt: switchAt)
-            : saved.session
-    }
+    private var session: BreastfeedingSession { saved.session }
+    private var start: Date { session.start }
 
     var body: some View {
         FittedSheet {
             VStack(alignment: .leading, spacing: 18) {
                 header
                 summary
-                if fixing { sidesEditor }
                 diaperRow
                 Text("Next time: \(HomeLog.sideName(session.side(at: saved.end).other).lowercased())")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -614,7 +601,7 @@ struct FeedingSavedSheet: View {
         let total = HomeLog.minutes(saved.end.timeIntervalSince(start))
         let used = session.method(until: saved.end)
         let sidesText = used == .bothBreasts ? String(localized: "both sides")
-            : HomeLog.sideName(used.side ?? first).lowercased()
+            : HomeLog.sideName(used.side ?? session.currentSide).lowercased()
         return HStack(spacing: 12) {
             Image(systemName: "checkmark")
                 .font(.system(size: 22, weight: .bold))
@@ -638,16 +625,7 @@ struct FeedingSavedSheet: View {
                 sideTotal(.left, durations[.left] ?? 0)
                 sideTotal(.right, durations[.right] ?? 0)
             }
-            HStack {
-                Label(range, systemImage: "clock").font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Button(fixing ? String(localized: "Close") : String(localized: "Fix sides")) {
-                    withAnimation(.snappy) { fixing.toggle() }
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(BBColor.brandAccent)
-                .frame(minHeight: 44)
-            }
+            Label(range, systemImage: "clock").font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
@@ -668,50 +646,6 @@ struct FeedingSavedSheet: View {
         .padding(10)
         .background(BBColor.nested, in: RoundedRectangle(cornerRadius: BBRadius.control, style: .continuous))
         .accessibilityElement(children: .combine)
-    }
-
-    // MARK: Fix sides
-
-    private var sidesEditor: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            BBSegmentedControl(selection: Binding(get: { sides }, set: { sides = $0; apply() }),
-                               options: HomeLog.Sides.allCases) { $0.label }
-            if sides == .both {
-                Button {
-                    first = first.other
-                    apply()
-                } label: {
-                    Label(first == .left ? String(localized: "Started with right") : String(localized: "Started with left"),
-                          systemImage: "arrow.left.arrow.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(BBColor.brandAccent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(BBColor.brandTint, in: RoundedRectangle(cornerRadius: BBRadius.control, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                MinuteStepper(title: String(localized: "Switched at"), time: switchAt,
-                              laterLabel: String(localized: "Switched 1 minute later"),
-                              earlierLabel: String(localized: "Switched 1 minute earlier"),
-                              canGoLater: switchAt.addingTimeInterval(60) < saved.end,
-                              canGoEarlier: switchAt.addingTimeInterval(-60) > start,
-                              plusIsLater: true,
-                              onLater: { switchAt = switchAt.addingTimeInterval(60); apply() },
-                              onEarlier: { switchAt = switchAt.addingTimeInterval(-60); apply() })
-            }
-        }
-        .padding(14)
-        .background(BBColor.nested, in: RoundedRectangle(cornerRadius: BBRadius.tile, style: .continuous))
-    }
-
-    /// Save the sides as now set on the record.
-    private func apply() {
-        edited = true
-        guard let record = LocalStore.fetch(localID: saved.recordID, in: context) else { return }
-        let payload = HomeLog.feedingPayload(childID: saved.childID, session: session, end: saved.end,
-                                             keeping: record.payloadObject)
-        LocalRepository(context: context).update(record, payload: payload)
-        BreastfeedingSessions.shared.remember(session.side(at: saved.end), record: saved.recordID, child: saved.childID)
-        onChange()
     }
 
     // MARK: Diaper
@@ -777,9 +711,13 @@ struct FeedingSavedSheet: View {
         onChange()
     }
 
+    /// Take back the whole feeding: every side it logged.
     private func undo() {
-        if let record = LocalStore.fetch(localID: saved.recordID, in: context) {
-            LocalRepository(context: context).delete(record)
+        let repository = LocalRepository(context: context)
+        for id in saved.recordIDs {
+            guard let record = LocalStore.fetch(localID: id, in: context), record.syncState != .pendingDelete
+            else { continue }
+            repository.delete(record)
         }
         onChange()
         dismiss()

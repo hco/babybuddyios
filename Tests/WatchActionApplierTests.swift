@@ -85,6 +85,79 @@ final class WatchActionApplierTests: XCTestCase {
         XCTAssertEqual(try mutations().map(\.kind), [.feeding])
     }
 
+    private func segment(start: Date, minutes: Int) -> WatchFeeding {
+        WatchFeeding(childID: 1, start: start, end: start.addingTimeInterval(Double(minutes) * 60),
+                     type: WatchFeedingType.breastMilk, method: WatchFeedingMethod.leftBreast.rawValue, notes: nil)
+    }
+
+    func testLogRecordCreatesTheFeedingOnce() throws {
+        let recordID = UUID()
+        let action = WatchAction(command: .logRecord(recordID: recordID, record: .feeding(segment(start: t0, minutes: 8))))
+        XCTAssertTrue(applier.apply(action))
+        XCTAssertFalse(applier.apply(action), "a repeat delivery changes nothing")
+
+        let feedings = try entities(.feeding)
+        XCTAssertEqual(feedings.count, 1)
+        XCTAssertEqual(feedings.first?.localID, recordID)
+        XCTAssertEqual(feedings.first?.payloadObject["method"] as? String, "left breast")
+        XCTAssertEqual(feedings.first?.syncState, .pendingCreate)
+        XCTAssertEqual(try mutations().map(\.kind), [.feeding])
+    }
+
+    func testLogRecordAlreadyOnTheServerIsStoredSynced() throws {
+        let recordID = UUID()
+        let action = WatchAction(command: .logRecord(recordID: recordID, record: .feeding(segment(start: t0, minutes: 8))))
+        let answer = try serverPayload(["id": 61, "child": 1, "start": "2023-11-14T22:13:20Z",
+                                        "end": "2023-11-14T22:21:20Z", "type": "breast milk", "method": "left breast"])
+        let direct = WatchDirectResult(records: [recordID: .init(path: WatchAPI.feedings, payload: answer)], complete: true)
+
+        XCTAssertTrue(applier.apply(action, direct: direct))
+        let feeding = try XCTUnwrap(LocalStore.fetch(localID: recordID, in: context))
+        XCTAssertEqual(feeding.serverID, 61)
+        XCTAssertEqual(feeding.syncState, .synced)
+        XCTAssertTrue(try mutations().isEmpty, "the server has it: nothing may be sent again")
+    }
+
+    func testSetRecordTimesUpdatesTheFeeding() throws {
+        let recordID = UUID()
+        applier.apply(WatchAction(command: .logRecord(recordID: recordID, record: .feeding(segment(start: t0, minutes: 8)))))
+        let newEnd = t0.addingTimeInterval(10 * 60)
+
+        XCTAssertTrue(applier.apply(WatchAction(command: .setRecordTimes(recordID: recordID, start: nil, end: newEnd))))
+
+        let feeding = try XCTUnwrap(LocalStore.fetch(localID: recordID, in: context))
+        XCTAssertEqual(feeding.startEndDates.end, newEnd)
+        XCTAssertEqual(feeding.startEndDates.start, t0, "an absent start stays as it was")
+        XCTAssertEqual(feeding.payloadObject["method"] as? String, "left breast")
+        // Still unsynced, so the edit folds into the create.
+        XCTAssertEqual(try mutations().map(\.op), [.create])
+        XCTAssertEqual(feeding.syncState, .pendingCreate)
+    }
+
+    func testSetRecordTimesQueuesAnUpdateForASyncedFeeding() throws {
+        let recordID = UUID()
+        let action = WatchAction(command: .logRecord(recordID: recordID, record: .feeding(segment(start: t0, minutes: 8))))
+        let answer = try serverPayload(["id": 62, "child": 1, "start": "2023-11-14T22:13:20Z",
+                                        "end": "2023-11-14T22:21:20Z", "type": "breast milk", "method": "left breast"])
+        applier.apply(action, direct: WatchDirectResult(
+            records: [recordID: .init(path: WatchAPI.feedings, payload: answer)], complete: true))
+        let newStart = t0.addingTimeInterval(-60)
+
+        XCTAssertTrue(applier.apply(WatchAction(command: .setRecordTimes(recordID: recordID, start: newStart, end: nil))))
+
+        let feeding = try XCTUnwrap(LocalStore.fetch(localID: recordID, in: context))
+        XCTAssertEqual(feeding.startEndDates.start, newStart)
+        XCTAssertEqual(feeding.startEndDates.end, t0.addingTimeInterval(8 * 60))
+        XCTAssertEqual(feeding.syncState, .pendingUpdate)
+        XCTAssertEqual(try mutations().map(\.op), [.update])
+    }
+
+    func testSetRecordTimesForAMissingRecordChangesNothing() throws {
+        XCTAssertFalse(applier.apply(WatchAction(command: .setRecordTimes(recordID: UUID(), start: t0, end: t0))))
+        XCTAssertTrue(try entities(.feeding).isEmpty)
+        XCTAssertTrue(try mutations().isEmpty)
+    }
+
     func testFinishingATimerDeletedHereButNotSyncedParksTheRecord() throws {
         let pulled = try XCTUnwrap(LocalStore.upsertFromServer(
             try JSONSerialization.data(withJSONObject: ["id": 40, "child": 1, "name": "Feeding",
@@ -289,9 +362,9 @@ final class WatchActionApplierTests: XCTestCase {
         XCTAssertEqual(feedings.map(\.rightMinutes), [6, nil])
     }
 
-    func testSnapshotCarriesTheLastTenFeedings() throws {
+    func testSnapshotCarriesTheLastTwentyFeedings() throws {
         try child(id: 1, name: "Ada")
-        for hour in 0..<12 {
+        for hour in 0..<22 {
             let start = String(format: "2024-01-15T%02d:00:00Z", hour)
             let end = String(format: "2024-01-15T%02d:10:00Z", hour)
             try feeding(id: hour + 1, start: start, end: end, method: "left breast")
@@ -301,7 +374,8 @@ final class WatchActionApplierTests: XCTestCase {
                                                   selectedChildID: nil, processed: [])
         let feedings = snapshot.children[0].feedings
         XCTAssertEqual(feedings.count, WatchSnapshotBuilder.feedingLimit)
-        XCTAssertEqual(feedings.first?.start, ISO8601DateFormatter().date(from: "2024-01-15T11:00:00Z"))
+        XCTAssertEqual(feedings.count, 20)
+        XCTAssertEqual(feedings.first?.start, ISO8601DateFormatter().date(from: "2024-01-15T21:00:00Z"))
     }
 
     // MARK: Processed log
