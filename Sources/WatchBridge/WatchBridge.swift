@@ -133,14 +133,19 @@ struct WatchAction: Codable, Equatable, Identifiable, Hashable {
         case finishTimer(timerID: UUID, recordID: UUID, record: WatchRecord)
         case discardTimer(timerID: UUID)
         case deleteRecord(recordID: UUID)
+        /// Logs a finished record with no timer behind it, e.g. one side of a feeding when the
+        /// baby switches breasts while the timer keeps running.
+        case logRecord(recordID: UUID, record: WatchRecord)
+        /// Moves a logged record's start and/or end. `nil` leaves that time as it is.
+        case setRecordTimes(recordID: UUID, start: Date?, end: Date?)
 
         /// The timer or record this command acts on, which must already exist.
         var target: UUID? {
             switch self {
-            case .logChange, .startTimer: return nil
+            case .logChange, .startTimer, .logRecord: return nil
             case let .setTimerStart(timerID, _), let .finishTimer(timerID, _, _), let .discardTimer(timerID):
                 return timerID
-            case let .deleteRecord(recordID): return recordID
+            case let .deleteRecord(recordID), let .setRecordTimes(recordID, _, _): return recordID
             }
         }
     }
@@ -297,6 +302,14 @@ enum WatchAPI {
 
     static func timer(childID: Int, activity: WatchTimerActivity, start: Date) -> [String: Any] {
         ["child": childID, "start": iso(start), "name": activity.timerName]
+    }
+
+    /// The body that moves a record's times; only the given ones.
+    static func times(start: Date?, end: Date?) -> [String: Any] {
+        var body: [String: Any] = [:]
+        if let start { body["start"] = iso(start) }
+        if let end { body["end"] = iso(end) }
+        return body
     }
 
     /// The collection and body a finished timer is logged as.
