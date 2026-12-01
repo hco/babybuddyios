@@ -309,4 +309,63 @@ final class DashboardTests: UITestCase {
         expect(app.buttons["Start left"])
         XCTAssertEqual(tileCount("Feedings, "), before, "both sides are gone")
     }
+
+    /// Stopped outside the hero (sick mode's Home lists every timer with a plain Stop, as the Live
+    /// Activity's Stop does), a switched breastfeeding keeps its sides until it is logged or
+    /// discarded, and Discard deletes the side logged at the switch too.
+    func testDiscardingASwitchedFeedingOutsideTheHeroRemovesEverySide() {
+        launch()
+        let before = tileCount("Feedings, ")
+        switchedFeedingInSickMode()
+
+        tap(app.buttons["Stop Feeding running"])
+        tap(app.buttons["Discard timer"])
+        expectGone(app.buttons["Discard timer"])
+        tap(app.buttons["End sick mode"])
+
+        expect(app.buttons["Start left"])
+        XCTAssertEqual(tileCount("Feedings, "), before, "the left side logged at the switch is gone too")
+    }
+
+    /// Logged in the editor after a Stop outside the hero, a switched breastfeeding saves the side
+    /// that was running, with that side's method. The side logged at the switch stays.
+    func testLoggingASwitchedFeedingOutsideTheHeroKeepsTheRunningSide() {
+        launch()
+        let before = tileCount("Feedings, ")
+        switchedFeedingInSickMode()
+
+        tap(app.buttons["Stop Feeding running"])
+        tap(app.buttons["Log feeding…"])
+        let editor = expect(app.navigationBars["Convert to Feeding"])
+        XCTAssertTrue(app.buttons.labeled("Right Breast").exists, "The method is the side that was running")
+        tap(editor.buttons["Save"])
+        expectGone(editor)
+        tap(app.buttons["End sick mode"])
+
+        expect(app.buttons["Start left"])
+        XCTAssertEqual(tileCount("Feedings, "), before + 2)
+    }
+
+    /// A breastfeeding started on Home five minutes ago on the left, switched to the right, then
+    /// sick mode on: its Home lists every timer with a plain Stop, as the Live Activity's Stop
+    /// stops it without the hero.
+    private func switchedFeedingInSickMode() {
+        tap(app.buttons["Start left"])
+        let start = expect(app.buttons.labeled("Change start time, "))
+        let label = start.label
+        tap(start)
+        tap(app.buttons["5 min earlier"])
+        tap(app.buttons["Apply"])
+        expect(start, matching: NSPredicate { object, _ in (object as? XCUIElement)?.label != label },
+               timeout: 10, describedAs: "to show the earlier start")
+        tap(app.buttons["Switch to right"])
+        expect(app.buttons["Right, running"])
+
+        tap(app.buttons["Add"])
+        tap(app.buttons.labeled("More…"))
+        expect(app.navigationBars["Add Activity"])
+        expect(app.staticTexts["MEASURE"]).swipeUp()
+        tap(app.buttons.labeled("Start sick mode"))
+        expect(app.buttons["End sick mode"])
+    }
 }

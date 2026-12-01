@@ -171,6 +171,44 @@ final class HomeLogTests: XCTestCase {
         XCTAssertEqual(plan.session.loggedRecordIDs, [b1, b2], "the saved sheet's Undo removes them too")
     }
 
+    /// Discarding a stopped breastfeeding outside the hero: the sides logged at the switches go
+    /// first, then the timer.
+    func testDiscardDeletesLoggedSidesThenTheTimer() {
+        let r1 = UUID(), r2 = UUID()
+        var s = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                           at: minutes(8), recordID: r1).session
+        s = HomeFeedingPlan.switchSide(s, at: minutes(14), recordID: r2).session
+        XCTAssertEqual(HomeFeedingPlan.discard(s).writes, [.deleteRecord(recordID: r1), .deleteRecord(recordID: r2),
+                                                           .discardTimer])
+        XCTAssertEqual(HomeFeedingPlan.discard(oldSession()).writes, [.discardTimer], "nothing was logged")
+    }
+
+    /// Logging a stopped breastfeeding in the editor saves only the side that was running: from
+    /// the last switch, which is where the timer starts. Nothing is written for that.
+    func testConvertingLogsFromTheRunningSide() {
+        let s = HomeFeedingPlan.switchSide(BreastfeedingSession(timerID: UUID(), side: .left, start: t0),
+                                           at: minutes(8)).session
+        let plan = HomeFeedingPlan.convert(s, timerStart: minutes(8))
+        XCTAssertEqual(plan.writes, [])
+        XCTAssertEqual(plan.session, s)
+        XCTAssertEqual(HomeFeedingPlan.method(s), .rightBreast)
+        XCTAssertEqual(HomeFeedingPlan.method(BreastfeedingSession(timerID: UUID(), side: .left, start: t0)), .leftBreast)
+    }
+
+    /// An older session never logged its earlier sides, and its timer still runs from the
+    /// feeding's start: they are logged first and the timer starts at the running side, so the
+    /// editor's feeding doesn't overlap them.
+    func testConvertingAnOldSessionLogsItsEarlierSidesFirst() {
+        let b1 = UUID(), b2 = UUID()
+        let plan = HomeFeedingPlan.convert(oldSession(), timerStart: t0, backlogRecordID: ids([b1, b2]))
+        XCTAssertEqual(plan.writes, [
+            .logSide(recordID: b1, side: .left, start: t0, end: minutes(8)),
+            .logSide(recordID: b2, side: .right, start: minutes(8), end: minutes(14)),
+            .setTimerStart(minutes(14)),
+        ])
+        XCTAssertEqual(plan.session.loggedRecordIDs, [b1, b2], "Discard after this deletes them too")
+    }
+
     func testCorrectingTheSideWritesNothingAndOnlyBeforeASwitch() {
         let s = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
         let plan = HomeFeedingPlan.correctSide(s, to: .right)

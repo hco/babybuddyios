@@ -14,6 +14,8 @@ enum HomeFeedingPlan {
         case setTimerStart(Date)
         /// Log the running side as `recordID` from the timer, which ends it.
         case finishTimer(recordID: UUID, side: BreastSide, start: Date, end: Date)
+        /// Drop the stopped timer without logging it.
+        case discardTimer
     }
 
     struct Plan: Equatable {
@@ -81,6 +83,27 @@ enum HomeFeedingPlan {
         return Plan(session: s, writes: backlog + [
             .finishTimer(recordID: recordID, side: s.currentSide, start: start, end: max(end, start)),
         ])
+    }
+
+    /// Discard a stopped breastfeeding: every side it logged goes, then the timer.
+    static func discard(_ s: BreastfeedingSession) -> Plan {
+        Plan(session: s, writes: s.loggedRecordIDs.map { .deleteRecord(recordID: $0) } + [.discardTimer])
+    }
+
+    /// Before a stopped breastfeeding is logged in the editor, which logs the timer from its start
+    /// to the Stop: closed sides an older version never logged are logged first, and the timer
+    /// then starts at the running side, as ``finish(_:end:recordID:backlogRecordID:)`` would log it.
+    static func convert(_ s: BreastfeedingSession, timerStart: Date,
+                        backlogRecordID: () -> UUID = UUID.init) -> Plan {
+        var s = s
+        let backlog = logBacklog(&s, recordID: backlogRecordID)
+        let start = s.currentSegmentStart
+        return Plan(session: s, writes: backlog + (timerStart == start ? [] : [.setTimerStart(start)]))
+    }
+
+    /// The method the editor offers for the running side.
+    static func method(_ s: BreastfeedingSession) -> FeedingMethod {
+        s.currentSide == .left ? .leftBreast : .rightBreast
     }
 
     /// One ``Write/logSide(recordID:side:start:end:)`` per closed side that was never logged.
