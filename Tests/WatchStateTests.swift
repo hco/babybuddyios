@@ -182,18 +182,139 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(session.method(until: end), .rightBreast)
     }
 
+    // MARK: Segments logged as they close
+
+    private var m: TimeInterval { 60 }
+
+    private func switched(at minutes: Double = 8, record: UUID = UUID()) -> (BreastfeedingSession, BreastfeedingSession.SegmentRecord) {
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        let logged = session.closeCurrent(at: t0 + minutes * m, recordID: record)
+        return (session, logged)
+    }
+
+    func testCloseCurrentLogsTheSegmentAndOpensTheOtherSide() {
+        let a = UUID()
+        let (session, logged) = switched(record: a)
+        XCTAssertEqual(logged, .init(recordID: a, side: .left, start: t0, end: t0 + 8 * m))
+        XCTAssertEqual(session.currentSide, .right)
+        XCTAssertEqual(session.currentSegmentStart, t0 + 8 * m)
+        XCTAssertEqual(session.loggedRecordIDs, [a])
+        XCTAssertEqual(session.start, t0)
+    }
+
+    func testUndoLastSwitchRestoresThePreviousSegment() {
+        let a = UUID()
+        var (session, _) = switched(record: a)
+        XCTAssertEqual(session.undoLastSwitch(), .init(recordID: a, timerStart: t0))
+        XCTAssertEqual(session.currentSide, .left)
+        XCTAssertEqual(session.currentSegmentStart, t0)
+        XCTAssertEqual(session.loggedRecordIDs, [])
+        XCTAssertNil(session.undoLastSwitch())
+    }
+
+    func testMoveLastSwitchClampsToPreviousSegment() {
+        let a = UUID()
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        session.closeCurrent(at: t0 + 2 * m, recordID: a)
+        let move = session.moveLastSwitch(to: t0 - 3 * m)
+        XCTAssertEqual(move, .init(recordID: a, end: t0 + 1))
+        XCTAssertEqual(session.currentSegmentStart, t0 + 1)
+        var fresh = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        XCTAssertNil(fresh.moveLastSwitch(to: t0))
+    }
+
+    func testMoveStartAfterSwitchClampsToFirstSegmentEnd() {
+        let a = UUID()
+        var (session, _) = switched(record: a)
+        let move = session.moveStart(to: t0 + 20 * m)
+        XCTAssertEqual(move.firstRecordID, a)
+        XCTAssertEqual(move.firstRecordStart, t0 + 8 * m - 1)
+        XCTAssertEqual(move.timerStart, t0 + 8 * m)
+        XCTAssertEqual(session.start, t0 + 8 * m - 1)
+        XCTAssertEqual(session.currentSegmentStart, t0 + 8 * m)
+    }
+
+    func testMoveStartBeforeSwitchMovesTheTimer() {
+        var session = BreastfeedingSession(timerID: UUID(), side: .left, start: t0)
+        let move = session.moveStart(to: t0 - 5 * m)
+        XCTAssertEqual(move.timerStart, t0 - 5 * m)
+        XCTAssertNil(move.firstRecordID)
+        XCTAssertNil(move.firstRecordStart)
+        XCTAssertEqual(session.start, t0 - 5 * m)
+    }
+
+    func testRestartAfterSwitchKeepsLoggedSegments() {
+        let a = UUID()
+        var (session, _) = switched(record: a)
+        session.restart(at: t0 + 9 * m)
+        XCTAssertEqual(session.loggedRecordIDs, [a])
+        XCTAssertEqual(session.currentSegmentStart, t0 + 9 * m)
+        XCTAssertEqual(session.start, t0)
+        XCTAssertEqual(session.currentSide, .right)
+    }
+
+    func testSessionFromBeforeSegmentsLoggedDecodes() throws {
+        let id = UUID()
+        let old = Data(#"{"timerID":"\#(id.uuidString)","segments":[{"side":"left","start":0},{"side":"right","start":60}]}"#.utf8)
+        let session = try WatchCoding.decoder.decode(BreastfeedingSession.self, from: old)
+        XCTAssertEqual(session.loggedRecordIDs, [])
+        XCTAssertEqual(session.currentSide, .right)
+    }
+
+    func testSessionWithLoggedSegmentsSurvivesTheTrip() throws {
+        let (session, _) = switched()
+        let data = try WatchCoding.encoder.encode(session)
+        XCTAssertEqual(try WatchCoding.decoder.decode(BreastfeedingSession.self, from: data), session)
+    }
+
+    func testFeedingForASegmentHasTheSideAndNoNotes() {
+        let (session, logged) = switched()
+        let feeding = session.feeding(logged, childID: 2)
+        XCTAssertEqual(feeding.childID, 2)
+        XCTAssertEqual(feeding.method, "left breast")
+        XCTAssertEqual(feeding.type, WatchFeedingType.breastMilk)
+        XCTAssertEqual(feeding.start, t0)
+        XCTAssertEqual(feeding.end, t0 + 8 * m)
+        XCTAssertNil(feeding.notes)
+    }
+
     // MARK: Corrections from elsewhere
 
-    func testSessionFollowsAStartCorrectedOnThePhone() {
+    private func timer(_ id: UUID, start: Date) -> TimerSummary {
+        TimerSummary(id: id, childID: 1, activity: .feeding, name: "Feeding", start: start)
+    }
+
+    func testReconcileKeepsSessionWhenTimerIsAtCurrentSegment() {
         let timerID = UUID()
         var session = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
-        session.switchSide(at: t0.addingTimeInterval(300))
-        let corrected = t0.addingTimeInterval(-120)
-        let timer = TimerSummary(id: timerID, childID: 1, activity: .feeding, name: "Feeding", start: corrected)
+        session.closeCurrent(at: t0 + 8 * m, recordID: UUID())
 
-        let result = WatchState.reconcile([timerID: session], with: [timerID: timer])
-        XCTAssertEqual(result[timerID]?.start, corrected)
-        XCTAssertEqual(result[timerID]?.durations(until: t0.addingTimeInterval(600))[.left], 420)
+        let result = WatchState.reconcile([timerID: session], with: [timerID: timer(timerID, start: t0 + 8 * m)])
+        XCTAssertEqual(result[timerID], session)
+    }
+
+    func testReconcileDropsSessionWhenTimerMovedForwardElsewhere() {
+        let timerID = UUID()
+        var session = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        session.closeCurrent(at: t0 + 8 * m, recordID: UUID())
+        let moved = timer(timerID, start: session.currentSegmentStart.addingTimeInterval(60))
+
+        XCTAssertNil(session.reconciled(timerStart: moved.start))
+        XCTAssertNil(WatchState.reconcile([timerID: session], with: [timerID: moved])[timerID])
+    }
+
+    func testReconcileFollowsEarlierStartOnlyWithoutLoggedSegments() {
+        let timerID = UUID()
+        let earlier = t0 - 2 * m
+
+        let unlogged = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        XCTAssertEqual(unlogged.reconciled(timerStart: earlier)?.start, earlier)
+        XCTAssertEqual(WatchState.reconcile([timerID: unlogged], with: [timerID: timer(timerID, start: earlier)])[timerID]?.start,
+                       earlier)
+
+        var logged = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        logged.closeCurrent(at: t0 + 8 * m, recordID: UUID())
+        XCTAssertEqual(logged.reconciled(timerStart: t0 + 6 * m), logged)
     }
 
     func testSessionIgnoresTheServersRoundingAndDropsEndedTimers() {
