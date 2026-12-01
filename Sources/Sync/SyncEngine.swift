@@ -224,6 +224,8 @@ final class SyncEngine {
         let queue = (try? context.fetch(
             FetchDescriptor<PendingMutation>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         mutations: for mutation in queue {
+            // Settled or replaced while an earlier write in this pass was out.
+            if mutation.isDeleted || mutation.modelContext == nil { continue }
             // Parked by a terminal rejection. Skipped rather than aborting the loop, so one poison
             // record doesn't hold up every write queued behind it.
             if mutation.isBlocked { continue }
@@ -281,9 +283,10 @@ final class SyncEngine {
         switch mutation.op {
         case .create:
             // Creates can't conflict — the server assigns a fresh id.
+            let sent = TimerPush.Sent(mutation)
             let response: Data
             do {
-                response = try await client.createRaw(path: mutation.kind.path, body: mutation.payload)
+                response = try await client.createRaw(path: mutation.kind.path, body: sent.payload)
             } catch let rejection as APIError where rejection.rejectionRule == .overlap {
                 // A lookup that can't reach the server retries the whole create later; any other
                 // outcome without a match parks the row on the server's own reason.
@@ -296,8 +299,7 @@ final class SyncEngine {
                     throw rejection
                 }
             }
-            applyServerResponse(response, to: entity)
-            context.delete(mutation)
+            TimerPush.settle(sent, response: response, in: context)
             return true
 
         case .update:
@@ -310,11 +312,13 @@ final class SyncEngine {
                 raiseConflict(mutation, entity: entity, serverPayload: Data("{}".utf8), serverDeleted: true)
                 return false
             }
+            // Deleted or discarded while the GET was out: its replacement, if any, goes next pass.
+            if mutation.isDeleted || mutation.modelContext == nil { return false }
             if Self.unchangedSinceBase(current, mutation.baseSnapshot) {
+                let sent = TimerPush.Sent(mutation)
                 let response = try await client.patchRaw(
-                    path: mutation.kind.path, id: serverID, body: mutation.payload)
-                applyServerResponse(response, to: entity)
-                context.delete(mutation)
+                    path: mutation.kind.path, id: serverID, body: sent.payload)
+                TimerPush.settle(sent, response: response, in: context)
                 return true
             } else {
                 raiseConflict(mutation, entity: entity, serverPayload: current, serverDeleted: false)
@@ -505,12 +509,6 @@ final class SyncEngine {
               let ob = try? JSONSerialization.jsonObject(with: b) else { return false }
         return NSDictionary(dictionary: oa as? [String: Any] ?? [:])
             .isEqual(to: ob as? [String: Any] ?? [:])
-    }
-
-    /// Reconcile a cached record with the authoritative server payload after a write.
-    private func applyServerResponse(_ response: Data, to entity: LocalEntity?) {
-        guard let entity else { return }
-        TimerPush.reconcile(response, into: entity)
     }
 
     /// Pull fresh server state into the cache. The heavy parsing/inserting runs on a
