@@ -136,7 +136,8 @@ final class WatchStore {
         let feeding = WatchFeeding(childID: childID, start: start, end: end,
                                    type: WatchFeedingType.breastMilk, method: method.rawValue, notes: notes)
         if let side = method.side ?? session?.side(at: end) {
-            state.lastSides[childID] = RememberedSide(recordID: recordID, side: side)
+            let duration = method == .bothBreasts ? session?.durations(until: end)[side] : nil
+            state.lastSides[childID] = RememberedSide(recordID: recordID, side: side, duration: duration)
         }
         state.sessions[timer.id] = nil
         enqueue(.finishTimer(timerID: timer.id, recordID: recordID, record: .feeding(feeding)))
