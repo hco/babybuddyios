@@ -366,6 +366,34 @@ final class WatchStateTests: XCTestCase {
         XCTAssertEqual(logged.reconciled(timerStart: t0 + 6 * m), logged)
     }
 
+    /// A session saved before sides were logged at the switch: switched, nothing logged, and the
+    /// timer still at the feeding's start. That is no move elsewhere, so it stays as it is.
+    func testLegacySwitchedSessionReconcilesUnchanged() {
+        let timerID = UUID()
+        var legacy = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        legacy.switchSide(at: t0 + 8 * m)
+        legacy.switchSide(at: t0 + 14 * m)
+
+        XCTAssertEqual(legacy.reconciled(timerStart: t0), legacy)
+        XCTAssertEqual(WatchState.reconcile([timerID: legacy], with: [timerID: timer(timerID, start: t0)])[timerID],
+                       legacy)
+    }
+
+    /// The running time shown is the feeding's, from the session's start, not the timer's, which
+    /// moves to each switch.
+    func testRunningTimeCountsFromTheSessionStart() {
+        let timerID = UUID()
+        var session = BreastfeedingSession(timerID: timerID, side: .left, start: t0)
+        session.closeCurrent(at: t0 + 8 * m, recordID: UUID())
+        let running = timer(timerID, start: t0 + 8 * m)
+
+        XCTAssertEqual(WatchState.runningSince(running, session: session), t0)
+        XCTAssertEqual(WatchState.runningSince(running, session: nil), t0 + 8 * m)
+        let other = BreastfeedingSession(timerID: UUID(), side: .left, start: t0 - m)
+        XCTAssertEqual(WatchState.runningSince(running, session: other), t0 + 8 * m,
+                       "another timer's session says nothing about this one")
+    }
+
     func testSessionIgnoresTheServersRoundingAndDropsEndedTimers() {
         let running = UUID(), ended = UUID()
         let start = t0.addingTimeInterval(0.4)

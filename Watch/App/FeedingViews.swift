@@ -104,7 +104,8 @@ struct FeedingView: View {
                         .font(.title3.bold())
                         .foregroundStyle(WatchTheme.color(for: session.currentSide))
                 }
-                Text(timer.start, style: .timer)
+                // The whole feeding: the timer itself starts again at every switch.
+                Text(WatchState.runningSince(timer, session: session), style: .timer)
                     .font(.system(size: 44, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.feeding)

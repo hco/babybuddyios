@@ -143,6 +143,13 @@ enum WatchState {
         return result
     }
 
+    /// Where a running timer's time counts from: the breastfeeding's start when this watch keeps
+    /// its sides, since the timer itself starts again at every switch.
+    static func runningSince(_ timer: TimerSummary, session: BreastfeedingSession?) -> Date {
+        guard let session, session.timerID == timer.id else { return timer.start }
+        return session.start
+    }
+
     /// The side the last feeding was on: the one side its method names. `nil` for both breasts
     /// (logged elsewhere), a bottle, or no feeding.
     static func lastSide(of feeding: FeedingSummary?) -> BreastSide? {
