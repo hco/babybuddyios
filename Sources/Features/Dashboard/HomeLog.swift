@@ -67,16 +67,15 @@ enum HomeLog {
 
     // MARK: Breastfeeding
 
-    /// The side the last feeding ended on: what this device remembers for that very record, else
-    /// the one side its method names. `nil` for both breasts logged elsewhere, or a bottle.
-    static func lastSide(method: String?, recordID: UUID?, remembered: RememberedSide?) -> BreastSide? {
-        if let remembered, let recordID, remembered.recordID == recordID { return remembered.side }
-        return method.flatMap(WatchFeedingMethod.init(rawValue:))?.side
+    /// The side the last feeding was on: the one side its method names. `nil` for both breasts
+    /// (logged elsewhere), or a bottle.
+    static func lastSide(method: String?) -> BreastSide? {
+        method.flatMap(WatchFeedingMethod.init(rawValue:))?.side
     }
 
     /// The side to offer next: the other one.
-    static func nextSide(method: String?, recordID: UUID?, remembered: RememberedSide?) -> BreastSide? {
-        lastSide(method: method, recordID: recordID, remembered: remembered)?.other
+    static func nextSide(method: String?) -> BreastSide? {
+        lastSide(method: method)?.other
     }
 
     /// The feeding a side is logged as: that breast, from `start` to `end`, without notes.
@@ -126,23 +125,20 @@ enum HomeLog {
     }
 }
 
-/// The sides of each breastfeeding started on Home, by timer, and the side each child's last one
-/// ended on. Kept in this app's own defaults: only this device knows them.
+/// The sides of each breastfeeding started on Home, by timer. Kept in this app's own defaults:
+/// only this device knows them.
 @MainActor @Observable
 final class BreastfeedingSessions {
     static let shared = BreastfeedingSessions()
 
     private static let sessionsKey = "breastfeedingSessions"
-    private static let lastSidesKey = "breastfeedingLastSides"
 
     private let defaults: UserDefaults
     private(set) var sessions: [UUID: BreastfeedingSession]
-    private(set) var lastSides: [Int: RememberedSide]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         sessions = Self.load([UUID: BreastfeedingSession].self, key: Self.sessionsKey, from: defaults) ?? [:]
-        lastSides = Self.load([Int: RememberedSide].self, key: Self.lastSidesKey, from: defaults) ?? [:]
     }
 
     subscript(timerID: UUID) -> BreastfeedingSession? {
@@ -173,11 +169,6 @@ final class BreastfeedingSessions {
             changed = true
         }
         if changed { save(sessions, key: Self.sessionsKey) }
-    }
-
-    func remember(_ side: BreastSide, record: UUID, child: Int) {
-        lastSides[child] = RememberedSide(recordID: record, side: side)
-        save(lastSides, key: Self.lastSidesKey)
     }
 
     private func save<T: Encodable>(_ value: T, key: String) {

@@ -30,10 +30,9 @@ final class WatchStore {
         children.flatMap { $0.timers }.first { $0.id == id }
     }
 
-    /// The side the selected child's last feeding ended on, if known.
+    /// The side the selected child's last feeding was on, if known.
     var lastSide: BreastSide? {
-        guard let child else { return nil }
-        return WatchState.lastSide(of: child.lastFeeding, remembered: state.lastSides[child.id])
+        child.flatMap { WatchState.lastSide(of: $0.lastFeeding) }
     }
 
     func select(childID: Int) {

@@ -16,16 +16,6 @@ struct WatchChildState: Equatable, Identifiable {
     var feedingTimer: TimerSummary? { timers.first { $0.activity == .feeding } }
 }
 
-/// The side a feeding logged on this watch ended on. Baby Buddy only stores "both breasts" for a
-/// feeding that switched, so the watch remembers which side came last itself.
-struct RememberedSide: Codable, Equatable, Hashable {
-    var recordID: UUID
-    var side: BreastSide
-    /// The time spent on ``side`` in that feeding, for one that switched sides. A one-sided
-    /// feeding needs none: its whole length was on that side.
-    var duration: TimeInterval? = nil
-}
-
 enum WatchState {
     /// The journal entries the snapshot doesn't reflect yet, in the order they were made.
     static func pending(_ journal: [WatchAction], snapshot: WatchSnapshot?) -> [WatchAction] {
@@ -153,22 +143,15 @@ enum WatchState {
         return result
     }
 
-    /// The side the last feeding ended on: what this watch remembers for that very feeding, else
-    /// the one side its method names. `nil` for both breasts logged elsewhere, or a bottle.
-    static func lastSide(of feeding: FeedingSummary?, remembered: RememberedSide?) -> BreastSide? {
-        guard let feeding else { return nil }
-        if let remembered, remembered.recordID == feeding.recordID { return remembered.side }
-        return feeding.feedingMethod?.side
+    /// The side the last feeding was on: the one side its method names. `nil` for both breasts
+    /// (logged elsewhere), a bottle, or no feeding.
+    static func lastSide(of feeding: FeedingSummary?) -> BreastSide? {
+        feeding?.feedingMethod?.side
     }
 
-    /// How long the last feeding spent on its last side: what this watch remembers for that very
-    /// feeding, else the whole feeding when its method names one side. `nil` when unknown.
-    static func lastSideDuration(of feeding: FeedingSummary?, remembered: RememberedSide?) -> TimeInterval? {
-        guard let feeding else { return nil }
-        if let remembered, remembered.recordID == feeding.recordID, let duration = remembered.duration {
-            return duration
-        }
-        guard feeding.feedingMethod?.side != nil else { return nil }
+    /// How long the last feeding was, when it was on one side. `nil` otherwise.
+    static func lastSideDuration(of feeding: FeedingSummary?) -> TimeInterval? {
+        guard let feeding, feeding.feedingMethod?.side != nil else { return nil }
         return max(0, feeding.end.timeIntervalSince(feeding.start))
     }
 }
@@ -367,10 +350,5 @@ struct BreastfeedingSession: Codable, Equatable {
         let used = Set(durations(until: end).filter { $0.value > 0 }.map(\.key))
         if used.count > 1 { return .bothBreasts }
         return WatchFeedingMethod(side: used.first ?? segments[0].side)
-    }
-
-    /// Whole minutes per side up to `end`, rounded to the nearest minute, for the feeding's notes.
-    func minutes(until end: Date) -> [BreastSide: Int] {
-        durations(until: end).mapValues { Int(($0 / 60).rounded()) }
     }
 }

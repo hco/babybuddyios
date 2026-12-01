@@ -585,10 +585,7 @@ struct DashboardView: View {
         } else if !hasRunningFeedingTimer {
             // A feeding timer started elsewhere has no sides: it keeps its own card and Stop.
             let last = lastFeeding
-            let lastSide = last.flatMap {
-                HomeLog.lastSide(method: $0.payloadObject["method"] as? String, recordID: $0.localID,
-                                 remembered: breastfeedings.lastSides[selectedChildID])
-            }
+            let lastSide = last.flatMap { HomeLog.lastSide(method: $0.payloadObject["method"] as? String) }
             BreastfeedingStartCard(
                 lastFeeding: last, lastSide: lastSide, suggested: lastSide?.other,
                 onStart: startBreastfeeding,

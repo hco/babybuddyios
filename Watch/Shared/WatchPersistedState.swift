@@ -11,8 +11,6 @@ struct WatchPersistedState: Codable, Equatable {
     var sessions: [UUID: BreastfeedingSession] = [:]
     /// The child picked on the watch, if someone picked one.
     var selectedChildID: Int?
-    /// The side each child's last feeding from this watch ended on, by child ID.
-    var lastSides: [Int: RememberedSide] = [:]
     /// What each journal action already did on the server, by action ID.
     var direct: [UUID: WatchDirectResult] = [:]
     /// Actions handed to `transferUserInfo`, so a relaunch doesn't queue them again.
@@ -26,14 +24,14 @@ struct WatchPersistedState: Codable, Equatable {
     init() {}
 
     /// Every field optional on the way in, so a file from an older version still loads with its
-    /// journal: those entries may be the only copy of what was logged.
+    /// journal: those entries may be the only copy of what was logged. A `lastSides` key from an
+    /// older build is no longer a field, so it is ignored.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         snapshot = try? container.decodeIfPresent(WatchSnapshot.self, forKey: .snapshot)
         journal = (try? container.decodeIfPresent([WatchAction].self, forKey: .journal)) ?? []
         sessions = (try? container.decodeIfPresent([UUID: BreastfeedingSession].self, forKey: .sessions)) ?? [:]
         selectedChildID = try? container.decodeIfPresent(Int.self, forKey: .selectedChildID)
-        lastSides = (try? container.decodeIfPresent([Int: RememberedSide].self, forKey: .lastSides)) ?? [:]
         direct = (try? container.decodeIfPresent([UUID: WatchDirectResult].self, forKey: .direct)) ?? [:]
         transferred = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .transferred)) ?? []
         plainTransfers = (try? container.decodeIfPresent(Set<UUID>.self, forKey: .plainTransfers)) ?? []

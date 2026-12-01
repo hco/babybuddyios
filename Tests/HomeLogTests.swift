@@ -227,15 +227,26 @@ final class HomeLogTests: XCTestCase {
     }
 
     func testNextSideIsTheOtherOne() {
-        let record = UUID()
-        XCTAssertEqual(HomeLog.nextSide(method: "right breast", recordID: record, remembered: nil), .left)
-        XCTAssertNil(HomeLog.nextSide(method: "both breasts", recordID: record, remembered: nil))
-        XCTAssertNil(HomeLog.nextSide(method: "bottle", recordID: record, remembered: nil))
-        // This device remembers where a both-sides feeding it logged ended.
-        let remembered = RememberedSide(recordID: record, side: .right)
-        XCTAssertEqual(HomeLog.nextSide(method: "both breasts", recordID: record, remembered: remembered), .left)
-        // A newer feeding logged elsewhere wins over what's remembered for an older one.
-        XCTAssertEqual(HomeLog.nextSide(method: "left breast", recordID: UUID(), remembered: remembered), .right)
+        XCTAssertEqual(HomeLog.lastSide(method: "right breast"), .right)
+        XCTAssertEqual(HomeLog.nextSide(method: "right breast"), .left)
+        XCTAssertEqual(HomeLog.nextSide(method: "left breast"), .right)
+        XCTAssertNil(HomeLog.nextSide(method: "both breasts"))
+        XCTAssertNil(HomeLog.nextSide(method: "bottle"))
+        XCTAssertNil(HomeLog.nextSide(method: nil))
+    }
+
+    func testSessionsLoadBesideAnOldRememberedSide() throws {
+        let suite = "HomeLogTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let running = UUID()
+        let first = BreastfeedingSessions(defaults: defaults)
+        first[running] = BreastfeedingSession(timerID: running, side: .left, start: t0)
+        // What the previous build kept next to the sessions.
+        defaults.set(Data(#"{"3":{"recordID":"\#(UUID().uuidString)","side":"right"}}"#.utf8),
+                     forKey: "breastfeedingLastSides")
+
+        XCTAssertEqual(BreastfeedingSessions(defaults: defaults)[running]?.currentSide, .left)
     }
 
     func testSessionsSurviveARelaunchAndArePrunedWithTheirTimer() throws {
@@ -247,11 +258,9 @@ final class HomeLogTests: XCTestCase {
         let store = BreastfeedingSessions(defaults: defaults)
         store[running] = BreastfeedingSession(timerID: running, side: .left, start: t0)
         store[stopped] = BreastfeedingSession(timerID: stopped, side: .right, start: t0)
-        store.remember(.right, record: UUID(), child: 3)
 
         let reloaded = BreastfeedingSessions(defaults: defaults)
         XCTAssertEqual(reloaded[running]?.currentSide, .left)
-        XCTAssertEqual(reloaded.lastSides[3]?.side, .right)
 
         reloaded.prune(keeping: [running])
         XCTAssertNotNil(reloaded[running])

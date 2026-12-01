@@ -44,9 +44,8 @@ struct ComplicationProvider: TimelineProvider {
 
     private func entry(at date: Date, state: WatchPersistedState) -> ComplicationEntry {
         let child = state.selectedChild
-        let remembered = child.flatMap { state.lastSides[$0.id] }
-        let lastSide = child.flatMap { WatchState.lastSide(of: $0.lastFeeding, remembered: remembered) }
-        let lastSideDuration = child.flatMap { WatchState.lastSideDuration(of: $0.lastFeeding, remembered: remembered) }
+        let lastSide = child.flatMap { WatchState.lastSide(of: $0.lastFeeding) }
+        let lastSideDuration = child.flatMap { WatchState.lastSideDuration(of: $0.lastFeeding) }
         let runningSide = child?.feedingTimer.flatMap { state.sessions[$0.id]?.side(at: date) }
         return ComplicationEntry(date: date, child: child, lastSide: lastSide, lastSideDuration: lastSideDuration,
                                  runningSide: runningSide)
