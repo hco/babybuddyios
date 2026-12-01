@@ -174,9 +174,19 @@ final class DashboardTests: UITestCase {
 
     // MARK: One-tap logging
 
-    /// The count a Today tile shows, from its label ("Diapers, 3").
+    /// The count a Today tile shows, from its label ("Diapers, 3"). The tiles sit in a lazy grid,
+    /// which isn't there while a tall card above keeps it off screen: scroll to it, then back.
     private func tileCount(_ prefix: String) -> Int {
-        Int(expect(element(labeled: prefix)).label.components(separatedBy: ", ").last ?? "") ?? -1
+        let tile = element(labeled: prefix)
+        let scroll = app.scrollViews.firstMatch
+        var swipes = 0
+        while !tile.waitForExistence(timeout: 1), swipes < 6 {
+            scroll.swipeUp()
+            swipes += 1
+        }
+        let count = Int(expect(tile).label.components(separatedBy: ", ").last ?? "") ?? -1
+        for _ in 0..<swipes { scroll.swipeDown() }
+        return count
     }
 
     /// One tap on Wet logs a diaper. Another kind while the entry is still open changes that same
@@ -235,5 +245,39 @@ final class DashboardTests: UITestCase {
         tap(app.buttons["Apply"])
         expect(start, matching: NSPredicate { object, _ in (object as? XCUIElement)?.label != before },
                timeout: 10, describedAs: "to show the earlier start")
+    }
+
+    /// A switch logs the side just left as its own feeding at once, Undo takes it back, and Done
+    /// logs the side that was running.
+    func testBreastfeedingSwitchLogsTheFirstSide() {
+        launch()
+        let before = tileCount("Feedings, ")
+
+        tap(app.buttons["Start left"])
+        // Five minutes in, a tap on the other side is a switch rather than a fix of the start.
+        let start = expect(app.buttons.labeled("Change start time, "))
+        let label = start.label
+        tap(start)
+        tap(app.buttons["5 min earlier"])
+        tap(app.buttons["Apply"])
+        expect(start, matching: NSPredicate { object, _ in (object as? XCUIElement)?.label != label },
+               timeout: 10, describedAs: "to show the earlier start")
+
+        // Undo first: reading a tile scrolls past the hero and outlasts the notice's 12 seconds.
+        tap(app.buttons["Switch to right"])
+        expect(app.staticTexts["Switched to right"])
+        tap(app.buttons["Undo side change"])
+        expect(app.buttons["Left, running"])
+        XCTAssertEqual(tileCount("Feedings, "), before, "Undo takes the logged side back")
+
+        tap(app.buttons["Switch to right"])
+        expect(app.buttons["Right, running"])
+        XCTAssertEqual(tileCount("Feedings, "), before + 1, "The left side is logged at the switch")
+        tap(app.buttons["Finish breastfeeding"])
+        expect(element(labeled: "Feeding saved"))
+        tap(app.buttons["OK"])
+
+        expect(app.buttons["Start left"])
+        XCTAssertEqual(tileCount("Feedings, "), before + 2)
     }
 }

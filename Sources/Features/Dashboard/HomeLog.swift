@@ -4,8 +4,9 @@ import Observation
 /// One-tap logging from Home: breastfeeding by side and diapers by kind.
 ///
 /// Baby Buddy keeps one feeding `method` per record and no sides, so a breastfeeding started on
-/// Home keeps its sides on this device (``BreastfeedingSessions``), as the Apple Watch does: one
-/// side is logged as that breast, both as "both breasts" with the minutes per side in the notes.
+/// Home keeps its sides on this device (``BreastfeedingSessions``), as the Apple Watch does. Each
+/// side is its own feeding of that breast: the side left is logged at the switch, and the timer
+/// starts again then, so Done logs only the side running since.
 enum HomeLog {
     /// A tap on the start card counts as the wrong side, not a switch, this long after the start.
     static let correctionWindow: TimeInterval = 60
@@ -78,53 +79,48 @@ enum HomeLog {
         lastSide(method: method, recordID: recordID, remembered: remembered)?.other
     }
 
-    /// The feeding a session is logged as, from its start to `end`.
+    /// The feeding Done logs: the side running since the last switch, from then to `end`. Sides
+    /// left earlier were logged at their switch.
     static func feedingPayload(childID: Int, session: BreastfeedingSession, end: Date,
                                keeping base: [String: Any] = [:]) -> [String: Any] {
         var payload = base
         payload["child"] = childID
-        payload["start"] = APIDate.isoDateTime.string(from: session.start)
-        payload["end"] = APIDate.isoDateTime.string(from: max(end, session.start))
+        payload["start"] = APIDate.isoDateTime.string(from: session.currentSegmentStart)
+        payload["end"] = APIDate.isoDateTime.string(from: max(end, session.currentSegmentStart))
         payload["type"] = FeedingType.breastMilk.rawValue
-        payload["method"] = session.method(until: end).rawValue
-        payload["notes"] = sideNotes(session, until: end) ?? ""
+        payload["method"] = WatchFeedingMethod(side: session.currentSide).rawValue
         return payload
     }
 
-    /// "Left 8 min, right 6 min", first side first, for a feeding that used both sides.
-    static func sideNotes(_ session: BreastfeedingSession, until end: Date) -> String? {
-        guard session.method(until: end) == .bothBreasts else { return nil }
-        let minutes = session.minutes(until: end)
-        let first = session.side(at: session.start)
-        let second = first.other
-        return String(localized: "\(sideName(first)) \(minutes[first] ?? 0) min, \(sideName(second).lowercased()) \(minutes[second] ?? 0) min")
+    /// The feeding a side closed by a switch is logged as.
+    static func segmentPayload(_ record: BreastfeedingSession.SegmentRecord, childID: Int) -> [String: Any] {
+        [
+            "child": childID,
+            "start": APIDate.isoDateTime.string(from: record.start),
+            "end": APIDate.isoDateTime.string(from: max(record.end, record.start)),
+            "type": FeedingType.breastMilk.rawValue,
+            "method": WatchFeedingMethod(side: record.side).rawValue,
+        ]
     }
 
-    /// A finished feeding with its sides set again by hand: one side the whole time, or `first`
-    /// until `switchAt` and the other side after it.
-    static func session(start: Date, end: Date, sides: Sides, first: BreastSide,
-                        switchAt: Date) -> BreastfeedingSession {
-        switch sides {
-        case .left, .right:
-            return BreastfeedingSession(timerID: UUID(), side: sides == .left ? .left : .right, start: start)
-        case .both:
-            var session = BreastfeedingSession(timerID: UUID(), side: first, start: start)
-            session.switchSide(at: min(max(switchAt, start), end))
-            return session
-        }
+    /// The sides a session saved before sides were logged at the switch closed without a record,
+    /// in order, each stamped with a new ID. Log them before the next switch or Done, or they'd be
+    /// lost.
+    static func unloggedSides(childID: Int, session: inout BreastfeedingSession)
+        -> [(recordID: UUID, payload: [String: Any])] {
+        session.logUnloggedClosedSegments { UUID() }.map { ($0.recordID, segmentPayload($0, childID: childID)) }
     }
 
-    enum Sides: String, CaseIterable, Identifiable {
-        case both, left, right
-        var id: String { rawValue }
-
-        var label: String {
-            switch self {
-            case .both: return String(localized: "Both sides")
-            case .left: return String(localized: "Only left")
-            case .right: return String(localized: "Only right")
-            }
-        }
+    /// Move the last switch to `date`, for the "Switched earlier?" chips. Earlier is clamped by the
+    /// session, so the side left keeps a second. A later time, back towards where the switch was
+    /// tapped, lengthens the same record rather than logging another. `nil` without a logged side.
+    static func moveSwitch(_ session: inout BreastfeedingSession, to date: Date) -> BreastfeedingSession.SwitchMove? {
+        guard date > session.currentSegmentStart else { return session.moveLastSwitch(to: date) }
+        var moved = session
+        guard let undone = moved.undoLastSwitch() else { return nil }
+        let record = moved.closeCurrent(at: date, recordID: undone.recordID)
+        session = moved
+        return BreastfeedingSession.SwitchMove(recordID: record.recordID, end: record.end)
     }
 
     static func sideName(_ side: BreastSide) -> String {
@@ -184,6 +180,20 @@ final class BreastfeedingSessions {
         guard kept.count != sessions.count else { return }
         sessions = kept
         save(sessions, key: Self.sessionsKey)
+    }
+
+    /// Bring each session in line with where its timer starts now (``BreastfeedingSession/reconciled(timerStart:)``).
+    /// One whose timer another device moved on is dropped, so Done here can't log its time twice.
+    func reconcile(timerStarts: [UUID: Date]) {
+        var changed = false
+        for (timerID, session) in sessions {
+            guard let start = timerStarts[timerID] else { continue }
+            let next = session.reconciled(timerStart: start)
+            guard next != session else { continue }
+            sessions[timerID] = next
+            changed = true
+        }
+        if changed { save(sessions, key: Self.sessionsKey) }
     }
 
     func remember(_ side: BreastSide, record: UUID, child: Int) {
