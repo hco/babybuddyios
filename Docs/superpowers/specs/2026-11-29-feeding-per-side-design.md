@@ -94,7 +94,7 @@ segment from the timer's start, i.e. from the last switch: exactly the unlogged 
 
 | Action | Before the first switch | After a switch |
 |---|---|---|
-| Wrong side right after start (iPhone `correctionWindow`, 60 s) | unchanged | n/a |
+| Wrong side right after start (iPhone `correctionWindow`, 60 s; watch: a switch within 10 s of the start) | unchanged | n/a |
 | Undo a switch (iPhone notice, 12 s) | n/a | delete the last logged segment, timer start back to that segment's start, session back |
 | "Switched earlier? 1/3/5 min" (iPhone) | n/a | PATCH the previous segment's `end` earlier, then move the timer start to match. Shortening first never overlaps. |
 | "Latched just now" / restart | unchanged | only the current segment: timer start to now. Logged segments stay. On the watch, offer it only before the first switch: its `restartWindow` is measured from `timer.start`, which now moves at every switch. |
@@ -105,6 +105,11 @@ segment from the timer's start, i.e. from the last switch: exactly the unlogged 
 Watch, quick double switch: switching back within 10 s of a switch undoes that switch (same as
 the iPhone Undo) instead of logging a segment of a few seconds. Builder's call whether the
 iPhone gets the same rule; the iPhone already has an explicit Undo.
+
+Watch, wrong side at the start: before any switch, a switch within 10 s of the session start
+corrects the side instead (the watch's counterpart of the iPhone's "Wrong side right after
+start"). Nothing is logged, the timer stays at the start, and the session becomes one segment on
+the other side from the start.
 
 ### Finishing
 
@@ -184,9 +189,9 @@ iPhone or the server takes them.
   show the total from the session.
 - Baby Buddy's web dashboard and statistics count every segment as a feeding.
 
-Builder to check: timer-based local alerts (`BB_TIMER_ALERT_SECONDS`, 30 min) are measured from
-the timer start and would restart at each switch. Measure feeding alerts from the session start
-when a session exists.
+Decided: feeding alerts stay measured from the timer start, which moves to the last switch. With
+the 2 h default (`ForgottenTimerPolicy.defaultThreshold`) a forgotten feeding alerts at most one side
+later than before, and the alert copy ("timer has been running for…") stays true of the timer.
 
 ## Tests
 

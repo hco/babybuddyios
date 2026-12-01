@@ -201,9 +201,10 @@ struct FeedingSummary: Codable, Equatable, Hashable {
     var feedingMethod: WatchFeedingMethod? { WatchFeedingMethod(rawValue: method) }
 }
 
-/// Reads the minutes per side back out of a feeding's notes. Baby Buddy stores one method, so a
-/// feeding that switched sides is logged as both breasts with "Left 8 min, right 6 min" in its
-/// notes, in the language of the device that logged it.
+/// Reads the minutes per side back out of a feeding's notes. Baby Buddy stores one method, so
+/// earlier versions logged a feeding that switched sides as both breasts with "Left 8 min, right
+/// 6 min" in its notes, in the language of the device that logged it. Each side is its own
+/// feeding now; this reads those older records.
 enum SideNotes {
     private static let pattern = try! Regex(#"(\p{L}+)\s+(\d+)"#)
 
